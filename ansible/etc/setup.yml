@@ -1,0 +1,22 @@
+#!/usr/bin/env ansible-playbook
+
+- name: Configure Zoltaur
+  hosts: zoltaur
+  gather_facts: true
+
+  
+
+  tasks:
+  - name: Install packages
+    become: true
+    ansible.builtin.apt:
+      name: sox
+      state: present
+
+  - name: Make USB sound card the default
+    ansible.builtin.template:
+      src: "etc/asound.conf"
+      dest: "/etc/asound.conf"
+      owner: "root"
+      group: "root"
+      mode: "644"
