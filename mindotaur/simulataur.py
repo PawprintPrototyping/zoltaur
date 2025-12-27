@@ -1,0 +1,491 @@
+import socket
+import threading
+import time
+import json
+import sys
+import queue
+import random
+
+# Configuration
+ARDUINO_PORT = 10001
+WLED_PORT = 10002
+PRINTER_PORT = 10003
+PRINTER_DOWNSAMPLE = True
+
+class Simulataur:
+    def __init__(self):
+        self.running = True
+        
+        # Device State
+        self.motor_mouth_pos = 0
+        self.motor_mouth_target = 0
+        self.motor_arm_pos = 0
+        self.motor_arm_target = 0
+        self.is_moving = False
+        self.is_home = True
+        
+        # WLED State (Default: Off, Black)
+        self.num_leds = 43
+        self.wled_state = {
+            "on": False, 
+            "bri": 128, 
+            "seg": [{"id": 0, "start": 0, "stop": self.num_leds, "col": [[0,0,0]]}]
+        }
+        
+        self.print_queue = []
+        self.printer_display_lines = []
+        self.last_print_time = 0
+        
+        # Log queue for UI
+        self.logs = queue.Queue(maxsize=8)
+
+    def log(self, msg):
+        """Adds a message to the UI log."""
+        if self.logs.full():
+            try:
+                self.logs.get_nowait()
+            except queue.Empty:
+                pass
+        self.logs.put(f"[{time.strftime('%H:%M:%S')}] {msg}")
+
+    def start(self):
+        """Starts the simulator servers and UI loop."""
+        # Start TCP Servers in background threads
+        t1 = threading.Thread(target=self.run_server, args=(ARDUINO_PORT, self.handle_arduino_client), daemon=True)
+        t2 = threading.Thread(target=self.run_server, args=(WLED_PORT, self.handle_wled_client), daemon=True)
+        t3 = threading.Thread(target=self.run_server, args=(PRINTER_PORT, self.handle_printer_client), daemon=True)
+        t1.start()
+        t2.start()
+        t3.start()
+        
+        self.log(f"Arduino Sim listening on {ARDUINO_PORT}")
+        self.log(f"WLED Sim listening on {WLED_PORT}")
+        self.log(f"Printer Sim listening on {PRINTER_PORT}")
+        
+        # Clear screen once at start
+        sys.stdout.write("\033[2J")
+        try:
+            while self.running:
+                self.update_physics()
+                self.draw_ui()
+                time.sleep(0.1)
+        except KeyboardInterrupt:
+            self.running = False
+            # Clean exit
+            sys.stdout.write("\033[H\033[J")
+            print("Simulataur stopped.")
+
+    def run_server(self, port, handler):
+        """Generic TCP server runner."""
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            server.bind(('localhost', port))
+            server.listen(1)
+        except Exception as e:
+            self.log(f"Failed to bind {port}: {e}")
+            return
+
+        while self.running:
+            try:
+                server.settimeout(1.0)
+                try:
+                    conn, addr = server.accept()
+                except socket.timeout:
+                    continue
+                
+                handler(conn, addr)
+            except Exception as e:
+                if self.running:
+                    self.log(f"Server error on {port}: {e}")
+
+    def handle_arduino_client(self, conn, addr):
+        """Handles the Arduino Serial Protocol."""
+        self.log(f"Arduino connected: {addr}")
+        buffer = ""
+        conn.settimeout(0.1)
+        while self.running:
+            try:
+                data = conn.recv(1024)
+                if not data: break
+                buffer += data.decode('ascii', errors='ignore')
+                
+                # Parse <COMMAND> packets
+                while '<' in buffer and '>' in buffer:
+                    start = buffer.find('<')
+                    end = buffer.find('>')
+                    if end < start:
+                        buffer = buffer[start:]
+                        continue
+                    
+                    cmd = buffer[start:end+1]
+                    buffer = buffer[end+1:]
+                    
+                    resp = self.process_arduino_cmd(cmd)
+                    if resp:
+                        conn.sendall(resp.encode('ascii'))
+            except socket.timeout:
+                continue
+            except Exception:
+                break
+        self.log(f"Arduino disconnected")
+        conn.close()
+
+    def handle_wled_client(self, conn, addr):
+        """Handles the WLED JSON Serial Protocol."""
+        self.log(f"WLED connected: {addr}")
+        buffer = ""
+        conn.settimeout(0.1)
+        while self.running:
+            try:
+                data = conn.recv(1024)
+                if not data: break
+                buffer += data.decode('ascii', errors='ignore')
+                
+                # Parse JSON lines
+                while '\n' in buffer:
+                    line, buffer = buffer.split('\n', 1)
+                    if line.strip():
+                        self.process_wled_json(line)
+            except socket.timeout:
+                continue
+            except Exception:
+                break
+        self.log(f"WLED disconnected")
+        conn.close()
+
+    def handle_printer_client(self, conn, addr):
+        """Handles the Printer ESC/POS Protocol."""
+        self.log(f"Printer connected: {addr}")
+        conn.settimeout(0.1)
+        buffer = b""
+        
+        while self.running:
+            try:
+                try:
+                    data = conn.recv(1024)
+                    if not data: break
+                    buffer += data
+                except socket.timeout:
+                    pass
+                
+                if not buffer:
+                    continue
+
+                while True:
+                    # Find first command byte (GS = 0x1D)
+                    idx = buffer.find(b'\x1D')
+                    
+                    if idx == -1:
+                        # No command, process all as text
+                        text = buffer.decode('ascii', errors='ignore')
+                        for line in text.split('\n'):
+                            if line.strip():
+                                self.print_queue.append(line.strip())
+                        buffer = b""
+                        break
+                    
+                    if idx > 0:
+                        # Process text before command
+                        text = buffer[:idx].decode('ascii', errors='ignore')
+                        for line in text.split('\n'):
+                            if line.strip():
+                                self.print_queue.append(line.strip())
+                        buffer = buffer[idx:]
+                        continue
+                    
+                    # Buffer starts with 0x1D
+                    # Check for Cut: GS V B 0 (1D 56 42 00)
+                    cut_sig = b'\x1D\x56\x42\x00'
+                    if buffer.startswith(cut_sig):
+                        self.print_queue.append("<<< CUT >>>")
+                        buffer = buffer[len(cut_sig):]
+                        continue
+                        
+                    # Check for Raster: GS v 0 (1D 76 30 00)
+                    raster_sig = b'\x1D\x76\x30\x00'
+                    if buffer.startswith(raster_sig):
+                        # Need header(4) + size(4) = 8 bytes
+                        if len(buffer) < 8:
+                            break # Wait for more data
+                        
+                        # Parse size (Little Endian)
+                        xL = buffer[4]
+                        xH = buffer[5]
+                        yL = buffer[6]
+                        yH = buffer[7]
+                        
+                        width_bytes = xL + (xH * 256)
+                        height_dots = yL + (yH * 256)
+                        
+                        # Total command length = 8 header bytes + data
+                        total_len = 8 + (width_bytes * height_dots)
+                        
+                        if len(buffer) < total_len:
+                            break # Wait for more data
+                        
+                        # Render Graphic
+                        img_data = buffer[8:total_len]
+                        
+                        if PRINTER_DOWNSAMPLE:
+                            # Downsample vertically by 8 and horizontally by 4 (2 chars per byte)
+                            # to fit ~100 char width and preserve aspect ratio (approx 1.92)
+                            step_y = 8
+                            for y in range(0, height_dots, step_y):
+                                line_chars = ""
+                                for x in range(width_bytes):
+                                    # Aggregate 8 vertical lines to preserve detail
+                                    val = 0
+                                    for dy in range(step_y):
+                                        if y + dy < height_dots:
+                                            idx = ((y + dy) * width_bytes) + x
+                                            val |= img_data[idx]
+                                    
+                                    # Split byte into two 4-bit chunks (nibbles) -> 2 chars per byte
+                                    # High nibble (left 4 pixels), Low nibble (right 4 pixels)
+                                    nibbles = [(val >> 4) & 0x0F, val & 0x0F]
+                                    
+                                    for nibble in nibbles:
+                                        # Map 4-pixel block density to ASCII
+                                        density = bin(nibble).count('1')
+                                        chars = " .:!#"
+                                        line_chars += chars[density]
+                                            
+                                self.print_queue.append(line_chars)
+                        else:
+                            # 1:1 Rendering (1 char per pixel)
+                            for y in range(height_dots):
+                                line_chars = ""
+                                for x in range(width_bytes):
+                                    idx = (y * width_bytes) + x
+                                    byte_val = img_data[idx]
+                                    for b in range(7, -1, -1):
+                                        bit = (byte_val >> b) & 1
+                                        line_chars += "#" if bit else " "
+                                self.print_queue.append(line_chars)
+                        
+                        buffer = buffer[total_len:]
+                        continue
+                    
+                    # Check for partial commands (wait if potential match)
+                    if len(buffer) < 4 and cut_sig.startswith(buffer):
+                        break
+                    if len(buffer) < 8 and raster_sig.startswith(buffer):
+                        break
+                        
+                    # Unknown command or malformed, skip 0x1D
+                    buffer = buffer[1:]
+
+            except Exception:
+                break
+        self.log(f"Printer disconnected")
+        conn.close()
+
+    def process_arduino_cmd(self, cmd_full):
+        """Parses Arduino commands and updates state."""
+        # Strip < >
+        cmd = cmd_full[1:-1]
+        
+        if cmd == "?R":
+            return "<R1>"
+        elif cmd == "?H":
+            return "<H1>" if self.is_home else "<H0>"
+        elif cmd == "!H":
+            self.motor_mouth_target = 0
+            self.motor_arm_target = 0
+            self.log("CMD: Go Home")
+            return "<H.>"
+        elif cmd == "!S":
+            self.motor_mouth_target = self.motor_mouth_pos
+            self.motor_arm_target = self.motor_arm_pos
+            self.log("CMD: Stop")
+            return "<S!>"
+        elif cmd == "?M":
+            return "<M1>" if self.is_moving else "<M0>"
+        elif cmd.startswith("P"):
+            # Pattern Command <PX>
+            pat_id = cmd[1:]
+            self.log(f"CMD: Pattern {pat_id}")
+            self.trigger_effects(pat_id)
+            return cmd_full
+        elif cmd.startswith("!M"):
+            # Move Command <!MNXXX>
+            try:
+                motor = int(cmd[2])
+                val = int(cmd[3:], 16)
+                if motor == 1:
+                    self.motor_mouth_target = val
+                elif motor == 2:
+                    self.motor_arm_target = val
+                self.log(f"CMD: Move M{motor} -> {val}")
+                return "<M.>"
+            except:
+                pass
+        elif cmd.startswith("?M"):
+            # Get Position <?MN>
+            try:
+                motor = int(cmd[2])
+                val = self.motor_mouth_pos if motor == 1 else self.motor_arm_pos
+                return f"<M{val:04X}>"
+            except:
+                pass
+        return None
+
+    def trigger_effects(self, pattern_hex):
+        """Simulates Printer based on pattern commands."""
+        
+        # Simulate Printer if pattern is specific (e.g., FF)
+        # Or just randomly for simulation fun
+        if pattern_hex == "FF" or random.random() > 0.8: 
+            self.print_queue.append("Fortune: The stars align.")
+            self.print_queue.append("<<< CUT >>>")
+
+    def process_wled_json(self, json_str):
+        """Parses WLED JSON and updates state."""
+        try:
+            data = json.loads(json_str)
+            
+            # Update root keys
+            for k, v in data.items():
+                if k != "seg":
+                    self.wled_state[k] = v
+            
+            # Smart update for segments to preserve start/stop if not provided
+            if "seg" in data and isinstance(data["seg"], list):
+                current_segs = self.wled_state.setdefault("seg", [])
+                for new_seg in data["seg"]:
+                    seg_id = new_seg.get("id", 0)
+                    existing = next((s for s in current_segs if s.get("id", 0) == seg_id), None)
+                    if existing:
+                        existing.update(new_seg)
+                    else:
+                        if "start" not in new_seg: new_seg["start"] = 0
+                        if "stop" not in new_seg: new_seg["stop"] = self.num_leds
+                        current_segs.append(new_seg)
+
+            self.log("WLED: State Updated")
+        except Exception as e:
+            self.log(f"WLED Error: {e}")
+
+    def update_physics(self):
+        """Simulates motor movement over time."""
+        step = 100 # Speed (decidegrees per tick)
+        
+        # Mouth Motor Logic
+        if self.motor_mouth_pos < self.motor_mouth_target:
+            self.motor_mouth_pos = min(self.motor_mouth_pos + step, self.motor_mouth_target)
+        elif self.motor_mouth_pos > self.motor_mouth_target:
+            self.motor_mouth_pos = max(self.motor_mouth_pos - step, self.motor_mouth_target)
+            
+        # Arm Motor Logic
+        if self.motor_arm_pos < self.motor_arm_target:
+            self.motor_arm_pos = min(self.motor_arm_pos + step, self.motor_arm_target)
+        elif self.motor_arm_pos > self.motor_arm_target:
+            self.motor_arm_pos = max(self.motor_arm_pos - step, self.motor_arm_target)
+            
+        self.is_moving = (self.motor_mouth_pos != self.motor_mouth_target) or \
+                         (self.motor_arm_pos != self.motor_arm_target)
+        self.is_home = (self.motor_mouth_pos == 0 and self.motor_arm_pos == 0)
+        
+        # Printer Logic
+        current_time = time.time()
+        if self.print_queue and (current_time - self.last_print_time > 0.1):
+            line = self.print_queue.pop(0)
+            self.printer_display_lines.append(line)
+            # Keep buffer size reasonable (e.g., 5 lines)
+            if len(self.printer_display_lines) > 10:
+                self.printer_display_lines.pop(0)
+            self.last_print_time = current_time
+
+    def draw_ui(self):
+        """Draws the terminal interface."""
+        # Build frame buffer to reduce flicker (overwrite from home position)
+        lines = []
+        lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
+        lines.append("                                          ZOLTAUR SIMULATAUR                                            ")
+        lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
+        lines.append(f" Arduino: {ARDUINO_PORT:<5} (socket://localhost:{ARDUINO_PORT})      ")
+        lines.append(f" WLED:    {WLED_PORT:<5} (socket://localhost:{WLED_PORT})      ")
+        lines.append(f" Printer: {PRINTER_PORT:<5} (socket://localhost:{PRINTER_PORT})      ")
+        lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
+        
+        # Motors Visualization
+        lines.append(f" MOUTH (M1): {self.motor_mouth_pos:04d}")
+        mouth_height = 5
+        mouth_filled = int((self.motor_mouth_pos / 3600) * mouth_height)
+        m2_bar = self.get_bar(self.motor_arm_pos, 3600, width=70)
+        
+        for i in range(mouth_height - 1, -1, -1):
+            char = "█" if i < mouth_filled else "░"
+            suffix = f"      ARM (M2): {self.motor_arm_pos:04d} {m2_bar}" if i == 2 else ""
+            lines.append(f"      {char}{suffix}")
+        
+        # Peripherals Visualization
+        lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
+        lines.append(" PRINTER OUTPUT:")
+        display_lines = self.printer_display_lines[-10:]
+        # Pad with empty lines if needed to maintain height
+        while len(display_lines) < 10:
+            display_lines.insert(0, "")
+        for line in display_lines:
+             lines.append(f" {line:<102} ")
+        
+        # WLED Visualization
+        lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
+        on = "ON" if self.wled_state.get("on") else "OFF"
+        bri = self.wled_state.get("bri", 0)
+        lines.append(f" WLED: {on:<3} BRI: {bri:<3}                                 ")
+        
+        # Calculate LED Colors
+        final_colors = [(0,0,0)] * self.num_leds
+        if self.wled_state.get("on", False):
+            master_bri = self.wled_state.get("bri", 128)
+            for seg in self.wled_state.get("seg", []):
+                start = seg.get("start", 0)
+                stop = seg.get("stop", self.num_leds)
+                cols = seg.get("col", [[0,0,0]])
+                if not cols: cols = [[0,0,0]]
+                base_col = cols[0]
+                
+                for i in range(start, stop):
+                    if 0 <= i < self.num_leds:
+                        r = (base_col[0] * master_bri) // 255
+                        g = (base_col[1] * master_bri) // 255
+                        b = (base_col[2] * master_bri) // 255
+                        final_colors[i] = (r, g, b)
+
+        def to_ansi(rgb):
+            return f"\033[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m█\033[0m"
+
+        # Render Layout
+        # Ceiling: 0-19, Bottom: 20-39, SconceL: 40, SconceR: 41, Ball: 42
+        lines.append(f" CEILING:  {' '.join([to_ansi(final_colors[i]) for i in range(20)])}")
+        lines.append(f" SCONCES:  L:{to_ansi(final_colors[40])}   R:{to_ansi(final_colors[41])}      CRYSTAL BALL: {to_ansi(final_colors[42])}")
+        lines.append(f" BOTTOM:   {' '.join([to_ansi(final_colors[i]) for i in range(20, 40)])}")
+
+        lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
+        # Logs
+        logs = list(self.logs.queue)
+        for i in range(8):
+            if i < len(logs):
+                lines.append(f" {logs[i]:<102} ")
+            else:
+                lines.append(f" {' '*102} ")
+        lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
+        
+        sys.stdout.write("\033[H" + "\n".join([l + "\033[K" for l in lines]) + "\n")
+        sys.stdout.flush()
+
+    def get_bar(self, val, max_val, width=20):
+        """Helper to create ASCII progress bar."""
+        filled = int((val / max_val) * width)
+        return "[" + "#"*filled + "."*(width-filled) + "]"
+
+if __name__ == "__main__":
+    # Create the simulator file
+    with open("simulataur.py", "w") as f:
+        pass # This block is just to ensure file creation if run as script, 
+             # but the class above is the implementation.
+    
+    sim = Simulataur()
+    sim.start()
