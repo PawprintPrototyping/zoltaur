@@ -17,7 +17,8 @@ CMD_GET_POS = "?M"
 CMD_BUTTON_STATUS = "?B"
 
 # Ambiences
-AMBIENCE_IDLE = "idle"
+AMBIENCE_ATTRACT = "attract"
+AMBIENCE_NEUTRAL_FORTUNE= "neutral_fortune"
 AMBIENCE_BAD_FORTUNE= "bad_fortune"
 AMBIENCE_EVENT_LIGHTNING = "lightning"
 
@@ -227,7 +228,7 @@ class WLEDController:
         OFF = [0, 0, 0]
         WHITE = [255, 255, 255]
 
-        if mode == AMBIENCE_IDLE:
+        if mode == AMBIENCE_ATTRACT:
             self.send_json({
                 "on": True, "bri": 128,
                 "seg": [
@@ -251,12 +252,6 @@ class WLEDController:
                 ]
             })    
         # Add more modes as needed
-
-    def send_event(self, event: str):
-        """Sends an event to WLED like a command to simulate a lightning strike"""
-        if (event == "lightning"):
-            #TODO: Create lightning WLED effect and sound.
-        
 
 class PrinterController:
     """
@@ -350,8 +345,8 @@ class AmbienceController:
 
     def set_ambience(self, mode: str):
         """Sets the overall ambience based on predefined modes."""
-        if mode == AMBIENCE_IDLE:
-            self.wled.set_ambience(AMBIENCE_IDLE)
+        if mode == AMBIENCE_ATTRACT:
+            self.wled.set_ambience(AMBIENCE_ATTRACT)
         elif mode == AMBIENCE_BAD_FORTUNE:
             self.wled.set_ambience(AMBIENCE_BAD_FORTUNE)
 
@@ -380,7 +375,7 @@ if __name__ == "__main__":
         # Initial State
         arduino.go_home()
         wled.setup_segments()
-        ambience.set_ambience(AMBIENCE_IDLE)
+        ambience.set_ambience(AMBIENCE_ATTRACT)
         print("Zoltaur is listening...")
 
         # 3) poll until there is a button press
@@ -398,8 +393,8 @@ if __name__ == "__main__":
                 print(">> Waving Arm...")
                 arduino.start_pattern(PATTERN_WAVE)
 
-                # c) create ambiance for music + lights
-                print(">> Setting Ambiance...")
+                # c) create ambience for music + lights
+                print(">> Setting Ambience...")
                 ambience.set_ambience(AMBIENCE_BAD_FORTUNE)
 
                 # d) print fortune
@@ -409,7 +404,7 @@ if __name__ == "__main__":
                 # e) move back to idle mode
                 print(">> Returning to Idle...")
                 arduino.go_home()
-                ambience.set_ambience(AMBIENCE_IDLE)
+                ambience.set_ambience(AMBIENCE_ATTRACT)
             
             time.sleep(0.2)
 
