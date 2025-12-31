@@ -18,9 +18,9 @@ CMD_BUTTON_STATUS = "?B"
 
 # Ambiences
 AMBIENCE_ATTRACT = "attract"
+# TODO: add fortune ambience
 AMBIENCE_NEUTRAL_FORTUNE= "neutral_fortune"
 AMBIENCE_BAD_FORTUNE= "bad_fortune"
-AMBIENCE_EVENT_LIGHTNING = "lightning"
 
 class ArduinoController:
     """
@@ -197,6 +197,7 @@ class WLEDController:
 
     def setup_segments(self):
         """Configures the WLED segments for the cabinet layout."""
+        # TODO: MAP segments
         # Segment 0: Ceiling (0-20)
         # Segment 1: Bottom (20-40)
         # Segment 2: Sconces (40-42)
@@ -217,6 +218,7 @@ class WLEDController:
         Sets the lighting ambience.
         Modes: 'idle', 'mystical', 'bad_fortune', 'good_fortune'
         """
+        # TODO: Probably not accurate and needs to work for WRGB and not just RGB
         # Colors [R, G, B]
         WARM_WHITE = [255, 160, 50]
         RED = [255, 0, 0]
@@ -292,6 +294,7 @@ class PrinterController:
         """
         Converts a PIL Image to ESC/POS raster format and prints it.
         """
+        # TODO: Verify this actually works
         if not self.ser or not self.ser.is_open:
             return
 
