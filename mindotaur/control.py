@@ -4,6 +4,23 @@ import time
 from typing import Optional, Dict, Any
 from PIL import Image, ImageDraw, ImageOps
 
+# Arduino Protocol Commands
+CMD_READY = "?R"
+CMD_HOME_STATUS = "?H"
+CMD_GO_HOME = "!H"
+CMD_STOP = "!S"
+CMD_MOVING_STATUS = "?M"
+CMD_PATTERN = "P"
+PATTERN_WAVE = 1
+CMD_MOVE = "!M"
+CMD_GET_POS = "?M"
+CMD_BUTTON_STATUS = "?B"
+
+# Ambiences
+AMBIENCE_IDLE = "idle"
+AMBIENCE_BAD_FORTUNE= "bad_fortune"
+AMBIENCE_EVENT_LIGHTNING = "lightning"
+
 class ArduinoController:
     """
     Controller for the Arduino device using a custom serial protocol.
@@ -70,39 +87,39 @@ class ArduinoController:
 
     def is_ready(self) -> bool:
         """Checks if device is ready. Command: <?R> -> <RX>"""
-        self._send_command("?R")
+        self._send_command(CMD_READY)
         resp = self._read_response()
         return resp == "R1"
 
     def is_home(self) -> bool:
         """Checks if device is at home. Command: <?H> -> <HX>"""
-        self._send_command("?H")
+        self._send_command(CMD_HOME_STATUS)
         resp = self._read_response()
         return resp == "H1"
 
     def go_home(self) -> bool:
         """Sends device to home. Command: <!H> -> <H.>"""
-        self._send_command("!H")
+        self._send_command(CMD_GO_HOME)
         resp = self._read_response()
         return resp == "H."
 
     def stop(self) -> bool:
         """Stops operation. Command: <!S> -> <S!>"""
-        self._send_command("!S")
+        self._send_command(CMD_STOP)
         resp = self._read_response()
         return resp == "S!"
 
     def start_pattern(self, pattern_id: int) -> bool:
         """Starts pattern X. Command: <PX> -> <PX>"""
         # pattern_id is uint8 (0-255), formatted as 2 hex chars
-        cmd = f"P{pattern_id:02X}"
+        cmd = f"{CMD_PATTERN}{pattern_id:02X}"
         self._send_command(cmd)
         resp = self._read_response()
         return resp == cmd
 
     def is_moving(self) -> bool:
         """Checks if device is moving. Command: <?M> -> <MX>"""
-        self._send_command("?M")
+        self._send_command(CMD_MOVING_STATUS)
         resp = self._read_response()
         return resp == "M1"
 
@@ -113,7 +130,7 @@ class ArduinoController:
         """
         decidegrees = max(0, min(3600, decidegrees))
         # Format: !M + MotorNum + 4-char Hex (16-bit)
-        cmd = f"!M{motor_num}{decidegrees:04X}"
+        cmd = f"{CMD_MOVE}{motor_num}{decidegrees:04X}"
         self._send_command(cmd)
         resp = self._read_response()
         return resp == "M."
@@ -123,7 +140,7 @@ class ArduinoController:
         Get position of motor N.
         Command: <?MN> -> <MXXX>
         """
-        cmd = f"?M{motor_num}"
+        cmd = f"{CMD_GET_POS}{motor_num}"
         self._send_command(cmd)
         resp = self._read_response()
         
@@ -135,6 +152,16 @@ class ArduinoController:
                 pass
         return -1
 
+    def get_button_pattern(self) -> int:
+        """
+        Check for button pattern events.
+        Command: <?B> -> <BX> where X is the pattern ID.
+        """
+        self._send_command(CMD_BUTTON_STATUS)
+        resp = self._read_response()
+        if resp and resp.startswith("B"):
+            return int(resp[1:])
+        return 0
 
 class WLEDController:
     """
@@ -178,7 +205,8 @@ class WLEDController:
                 {"id": 0, "start": 0,  "stop": 20, "n": "Ceiling"},
                 {"id": 1, "start": 20, "stop": 40, "n": "Bottom"},
                 {"id": 2, "start": 40, "stop": 42, "n": "Sconces"},
-                {"id": 3, "start": 42, "stop": 43, "n": "Ball"}
+                {"id": 3, "start": 42, "stop": 43, "n": "Ball"},
+                {"id": 4, "start": 43, "stop": 44, "n": "Button"}
             ]
         }
         self.send_json(payload)
@@ -199,17 +227,18 @@ class WLEDController:
         OFF = [0, 0, 0]
         WHITE = [255, 255, 255]
 
-        if mode == "idle":
+        if mode == AMBIENCE_IDLE:
             self.send_json({
                 "on": True, "bri": 128,
                 "seg": [
                     {"id": 0, "fx": 0, "col": [WARM_WHITE]}, # Ceiling
                     {"id": 1, "fx": 0, "col": [WARM_WHITE]}, # Bottom
                     {"id": 2, "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Sconces (Candle)
-                    {"id": 3, "fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]}       # Ball (Breathe)
+                    {"id": 3, "fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},      # Ball (Breathe)
+                    {"id": 4, "fx": 0, "col": [GREEN]}                              # Button (Solid Green)
                 ]
             })
-        elif mode == "bad_fortune":
+        elif mode == AMBIENCE_BAD_FORTUNE:
             # Lightning, dark, underlit
             self.send_json({
                 "on": True, "bri": 255,
@@ -217,11 +246,17 @@ class WLEDController:
                     {"id": 0, "fx": 41, "sx": 255, "ix": 255, "col": [WHITE, OFF]}, # Ceiling (Lightning)
                     {"id": 1, "fx": 0, "col": [RED]},        # Bottom (Underlit Red)
                     {"id": 2, "fx": 0, "col": [DARK_RED]},   # Sconces (Dim Red)
-                    {"id": 3, "fx": 0, "col": [RED]}         # Ball (Red)
+                    {"id": 3, "fx": 0, "col": [RED]},        # Ball (Red)
+                    {"id": 4, "fx": 0, "col": [RED]}         # Button (Red)
                 ]
-            })
+            })    
         # Add more modes as needed
 
+    def send_event(self, event: str):
+        """Sends an event to WLED like a command to simulate a lightning strike"""
+        if (event == "lightning"):
+            #TODO: Create lightning WLED effect and sound.
+        
 
 class PrinterController:
     """
@@ -288,6 +323,37 @@ class PrinterController:
         data = image.tobytes()
         self.ser.write(header + data)
 
+    def print_fortune(self, fortune: str):
+        """
+        Prints a fortune for the provided string and then cuts the fortune.
+        """
+        # Create a "Vector" Graphic on the fly
+        img = Image.new('1', (384, 200), 1) # 1 = White background
+        draw = ImageDraw.Draw(img)
+        draw.ellipse([160, 40, 224, 104], outline=0, width=2)  # Crystal Ball
+        draw.text((192, 120), "ZOLTAUR SPEAKS", fill=0, anchor="mm")
+        self.print_graphic(img)
+
+        self.print_text(fortune)
+        self.cut()
+        
+
+
+class AmbienceController:
+    """
+    Manages the overall ambience of the Zoltaur machine, coordinating Arduino, WLED, and Printer.
+    """
+    def __init__(self, arduino: ArduinoController, wled: WLEDController, printer: PrinterController):
+        self.arduino = arduino
+        self.wled = wled
+        self.printer = printer
+
+    def set_ambience(self, mode: str):
+        """Sets the overall ambience based on predefined modes."""
+        if mode == AMBIENCE_IDLE:
+            self.wled.set_ambience(AMBIENCE_IDLE)
+        elif mode == AMBIENCE_BAD_FORTUNE:
+            self.wled.set_ambience(AMBIENCE_BAD_FORTUNE)
 
 if __name__ == "__main__":
     # Simulataur Ports
@@ -303,58 +369,49 @@ if __name__ == "__main__":
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)
     printer = PrinterController(PRINTER_PORT)
+    ambience = AmbienceController(arduino, wled, printer)
 
     try:
-        # 1. Check Arduino Status
-        if arduino.is_ready():
-            print("Arduino is ready.")
-            
-            # 2. Move Motor 1 to 180 degrees (1800 decidegrees)
-            print("Moving Motor 1 to 180 degrees...")
-            arduino.move_to_position(1, 1800)
+        print("Waiting for Arduino...")
+        while not arduino.is_ready():
+            time.sleep(0.5)
+        print("Arduino is ready.")
 
-            # 3. Setup WLED
-            print("Setting up WLED Ambience...")
-            wled.setup_segments()
-            wled.set_ambience("idle")
+        # Initial State
+        arduino.go_home()
+        wled.setup_segments()
+        ambience.set_ambience(AMBIENCE_IDLE)
+        print("Zoltaur is listening...")
 
-            # 4. Monitor position for a few seconds
-            for _ in range(5):
-                pos = arduino.get_motor_position(1)
-                print(f"Current Motor 1 Position: {pos}")
-                time.sleep(0.5)
+        # 3) poll until there is a button press
+        while True:
+            pattern = arduino.get_button_pattern()
+            
+            if pattern > 0:
+                print(f"Input Detected! Pattern: {pattern}")
 
-            # 5. Return Home
-            print("Going Home...")
-            arduino.go_home()
+                # a) play a sound
+                print(">> Playing Sound...")
+                # TODO: Add sound playing logic here, "Zoltaur speaks! etc etc.."
 
-            # 6. Print Fortune
-            print("Setting Bad Fortune Ambience...")
-            wled.set_ambience("bad_fortune")
-            time.sleep(1)
+                # b) wave arm over crystal ball
+                print(">> Waving Arm...")
+                arduino.start_pattern(PATTERN_WAVE)
+
+                # c) create ambiance for music + lights
+                print(">> Setting Ambiance...")
+                ambience.set_ambience(AMBIENCE_BAD_FORTUNE)
+
+                # d) print fortune
+                print(">> Printing Fortune...")
+                printer.print_fortune("Fortune: The stars align.")
+
+                # e) move back to idle mode
+                print(">> Returning to Idle...")
+                arduino.go_home()
+                ambience.set_ambience(AMBIENCE_IDLE)
             
-            print("Printing Fortune...")
-            
-            # Create a "Vector" Graphic on the fly
-            # Canvas: 384px wide (standard), 200px tall
-            img = Image.new('1', (384, 200), 1) # 1 = White background
-            draw = ImageDraw.Draw(img)
-            
-            # Draw Vector Shapes (Black ink = 0)
-            draw.rectangle([10, 10, 374, 190], outline=0, width=3) # Border
-            draw.ellipse([160, 40, 224, 104], outline=0, width=2)  # Crystal Ball
-            
-            # Draw Text
-            # (Using default font for simplicity, load .ttf for better results)
-            draw.text((192, 120), "ZOLTAUR SPEAKS", fill=0, anchor="mm")
-            draw.text((192, 150), "Your future is bright!", fill=0, anchor="mm")
-            
-            printer.print_graphic(img)
-            
-            printer.cut()
-            
-            # 7. Turn off WLED
-            wled.send_json({"on": False})
+            time.sleep(0.2)
 
     except KeyboardInterrupt:
         print("Stopping...")

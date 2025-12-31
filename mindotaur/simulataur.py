@@ -5,6 +5,7 @@ import json
 import sys
 import queue
 import random
+import msvcrt
 
 # Configuration
 ARDUINO_PORT = 10001
@@ -12,10 +13,21 @@ WLED_PORT = 10002
 PRINTER_PORT = 10003
 PRINTER_DOWNSAMPLE = True
 
+# Arduino Protocol Commands
+CMD_READY = "?R"
+CMD_HOME_STATUS = "?H"
+CMD_GO_HOME = "!H"
+CMD_STOP = "!S"
+CMD_MOVING_STATUS = "?M"
+CMD_PATTERN = "P"
+CMD_MOVE = "!M"
+CMD_GET_POS = "?M"
+CMD_BUTTON_STATUS = "?B"
+
 class Simulataur:
     def __init__(self):
         self.running = True
-        
+            
         # Device State
         self.motor_mouth_pos = 0
         self.motor_mouth_target = 0
@@ -23,9 +35,10 @@ class Simulataur:
         self.motor_arm_target = 0
         self.is_moving = False
         self.is_home = True
+        self.button_pattern = 0
         
         # WLED State (Default: Off, Black)
-        self.num_leds = 43
+        self.num_leds = 44
         self.wled_state = {
             "on": False, 
             "bri": 128, 
@@ -66,6 +79,11 @@ class Simulataur:
         sys.stdout.write("\033[2J")
         try:
             while self.running:
+                if msvcrt.kbhit():
+                    key = msvcrt.getch()
+                    if key == b' ':
+                        self.button_pattern = random.randint(1, 5)
+                        self.log(f"UI: Button Pattern {self.button_pattern} Detected")
                 self.update_physics()
                 self.draw_ui()
                 time.sleep(0.1)
@@ -286,33 +304,33 @@ class Simulataur:
         # Strip < >
         cmd = cmd_full[1:-1]
         
-        if cmd == "?R":
+        if cmd == CMD_READY:
             return "<R1>"
-        elif cmd == "?H":
+        elif cmd == CMD_HOME_STATUS:
             return "<H1>" if self.is_home else "<H0>"
-        elif cmd == "!H":
+        elif cmd == CMD_GO_HOME:
             self.motor_mouth_target = 0
             self.motor_arm_target = 0
             self.log("CMD: Go Home")
             return "<H.>"
-        elif cmd == "!S":
+        elif cmd == CMD_STOP:
             self.motor_mouth_target = self.motor_mouth_pos
             self.motor_arm_target = self.motor_arm_pos
             self.log("CMD: Stop")
             return "<S!>"
-        elif cmd == "?M":
+        elif cmd == CMD_MOVING_STATUS:
             return "<M1>" if self.is_moving else "<M0>"
-        elif cmd.startswith("P"):
+        elif cmd.startswith(CMD_PATTERN):
             # Pattern Command <PX>
-            pat_id = cmd[1:]
+            pat_id = cmd[len(CMD_PATTERN):]
             self.log(f"CMD: Pattern {pat_id}")
             self.trigger_effects(pat_id)
             return cmd_full
-        elif cmd.startswith("!M"):
+        elif cmd.startswith(CMD_MOVE):
             # Move Command <!MNXXX>
             try:
-                motor = int(cmd[2])
-                val = int(cmd[3:], 16)
+                motor = int(cmd[len(CMD_MOVE)])
+                val = int(cmd[len(CMD_MOVE)+1:], 16)
                 if motor == 1:
                     self.motor_mouth_target = val
                 elif motor == 2:
@@ -321,14 +339,18 @@ class Simulataur:
                 return "<M.>"
             except:
                 pass
-        elif cmd.startswith("?M"):
+        elif cmd.startswith(CMD_GET_POS):
             # Get Position <?MN>
             try:
-                motor = int(cmd[2])
+                motor = int(cmd[len(CMD_GET_POS)])
                 val = self.motor_mouth_pos if motor == 1 else self.motor_arm_pos
                 return f"<M{val:04X}>"
             except:
                 pass
+        elif cmd == CMD_BUTTON_STATUS:
+            resp = f"<B{self.button_pattern}>"
+            self.button_pattern = 0
+            return resp
         return None
 
     def trigger_effects(self, pattern_hex):
@@ -460,7 +482,7 @@ class Simulataur:
         # Render Layout
         # Ceiling: 0-19, Bottom: 20-39, SconceL: 40, SconceR: 41, Ball: 42
         lines.append(f" CEILING:  {' '.join([to_ansi(final_colors[i]) for i in range(20)])}")
-        lines.append(f" SCONCES:  L:{to_ansi(final_colors[40])}   R:{to_ansi(final_colors[41])}      CRYSTAL BALL: {to_ansi(final_colors[42])}")
+        lines.append(f" SCONCES:  L:{to_ansi(final_colors[40])}   R:{to_ansi(final_colors[41])}      CRYSTAL BALL: {to_ansi(final_colors[42])}      BUTTON: {to_ansi(final_colors[43])}")
         lines.append(f" BOTTOM:   {' '.join([to_ansi(final_colors[i]) for i in range(20, 40)])}")
 
         lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
