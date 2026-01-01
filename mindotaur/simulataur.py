@@ -5,7 +5,7 @@ import json
 import sys
 import queue
 import random
-import msvcrt
+import readchar
 
 # Configuration
 ARDUINO_PORT = 10001
@@ -50,6 +50,24 @@ class Simulataur:
         # Log queue for UI
         self.logs = queue.Queue(maxsize=8)
 
+        self.input_thread = threading.Thread(target=self._handle_input, daemon=True)
+        self.input_thread.start()
+
+    def _handle_input(self):
+        """Dedicated thread to handle blocking terminal input."""
+        while self.running:
+            try:
+                # readkey() is blocking, which is fine in its own thread
+                key = readchar.readkey()
+                
+                if key == readchar.key.SPACE:
+                    self.button_pattern = random.randint(1, 5)
+                    self.log(f"UI: Button Pattern {self.button_pattern} Detected")
+                elif key == readchar.key.CTRL_C:
+                    self.running = False
+            except Exception:
+                pass
+
     def log(self, msg):
         """Adds a message to the UI log."""
         if self.logs.full():
@@ -60,34 +78,22 @@ class Simulataur:
         self.logs.put(f"[{time.strftime('%H:%M:%S')}] {msg}")
 
     def start(self):
-        """Starts the simulator servers and UI loop."""
-        # Start TCP Servers in background threads
-        t1 = threading.Thread(target=self.run_server, args=(ARDUINO_PORT, self.handle_arduino_client), daemon=True)
-        t2 = threading.Thread(target=self.run_server, args=(WLED_PORT, self.handle_wled_client), daemon=True)
-        t3 = threading.Thread(target=self.run_server, args=(PRINTER_PORT, self.handle_printer_client), daemon=True)
-        t1.start()
-        t2.start()
-        t3.start()
-        
-        self.log(f"Arduino Sim listening on {ARDUINO_PORT}")
-        self.log(f"WLED Sim listening on {WLED_PORT}")
-        self.log(f"Printer Sim listening on {PRINTER_PORT}")
-        
-        # Clear screen once at start
+        """Starts servers and UI loop."""
+        # Start servers in background
+        threading.Thread(target=self.run_server, args=(ARDUINO_PORT, self.handle_arduino_client), daemon=True).start()
+        threading.Thread(target=self.run_server, args=(WLED_PORT, self.handle_wled_client), daemon=True).start()
+        threading.Thread(target=self.run_server, args=(PRINTER_PORT, self.handle_printer_client), daemon=True).start()
+
         sys.stdout.write("\033[2J")
         try:
             while self.running:
-                if msvcrt.kbhit():
-                    key = msvcrt.getch()
-                    if key == b' ':
-                        self.button_pattern = random.randint(1, 5)
-                        self.log(f"UI: Button Pattern {self.button_pattern} Detected")
                 self.update_physics()
                 self.draw_ui()
                 time.sleep(0.1)
         except KeyboardInterrupt:
+            pass
+        finally:
             self.running = False
-            # Clean exit
             sys.stdout.write("\033[H\033[J")
             print("Simulataur stopped.")
 
