@@ -2,7 +2,7 @@ import serial
 import json
 import time
 from typing import Optional, Dict, Any
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageOps, ImageFont
 
 # Arduino Protocol Commands
 CMD_READY = "?R"
@@ -246,12 +246,12 @@ class WLEDController:
             self.send_json({
                 "on": True, "bri": 255,
                 "seg": [
-                    {"id": 0, "fx": 41, "sx": 255, "ix": 255, "col": [WHITE, OFF]}, # Ceiling (Lightning)
+                    {"id": 0, "fx": 411, "sx": 255, "ix": 255, "col": [WHITE, OFF]}, # Ceiling (Lightning)
                     {"id": 1, "fx": 0, "col": [RED]},        # Bottom (Underlit Red)
                     {"id": 2, "fx": 0, "col": [DARK_RED]},   # Sconces (Dim Red)
                     {"id": 3, "fx": 0, "col": [RED]},        # Ball (Red)
                     {"id": 4, "fx": 0, "col": [RED]}         # Button (Red)
-                ]
+                ]   
             })    
         # Add more modes as needed
 
@@ -262,77 +262,82 @@ class PrinterController:
     def __init__(self, port: str, baudrate: int = 9600):
         self.port = port
         self.baudrate = baudrate
-        self.ser: Optional[serial.Serial] = None
+        self.printer = None
         self.connect()
 
     def connect(self):
         try:
-            # DTR/RTS are often needed for printers to ensure buffer doesn't overflow
-            self.ser = serial.serial_for_url(self.port, self.baudrate, dsrdtr=True, rtscts=True, timeout=1.0)
+            if self.port.startswith("socket://"):
+                from escpos.printer import Network
+                # Parse socket://host:port
+                parts = self.port.replace("socket://", "").split(":")
+                self.printer = Network(host=parts[0], port=int(parts[1]))
+            else:
+                from escpos.printer import Serial
+                # DTR/RTS are often needed for printers to ensure buffer doesn't overflow
+                self.printer = Serial(devfile=self.port, baudrate=self.baudrate, 
+                                      dsrdtr=True, rtscts=True, timeout=1.0)
             print(f"Connected to Printer on {self.port}")
-        except serial.SerialException as e:
+        except Exception as e:
             print(f"Failed to connect to Printer: {e}")
 
     def close(self):
-        if self.ser and self.ser.is_open:
-            self.ser.close()
+        if self.printer:
+            self.printer.close()
 
     def print_text(self, text: str):
-        if self.ser and self.ser.is_open:
-            self.ser.write(text.encode('ascii', errors='ignore'))
+        if self.printer:
+            self.printer.text(text)
 
     def print_line(self, text: str):
-        self.print_text(text + "\n")
+        if self.printer:
+            self.printer.text(text + "\n")
 
     def cut(self):
         """Cuts the paper."""
-        if self.ser and self.ser.is_open:
-            # GS V 66 0 (Feed paper and cut)
-            self.ser.write(b'\x1D\x56\x42\x00')
+        if self.printer:
+            self.printer.cut()
 
     def print_graphic(self, image):
         """
         Converts a PIL Image to ESC/POS raster format and prints it.
         """
-        # TODO: Verify this actually works
-        if not self.ser or not self.ser.is_open:
+        if not self.printer:
             return
 
-        # 1. Resize to fit standard 58mm printer (approx 384 dots wide)
-        max_width = 384
+        max_width = 576
         if image.width > max_width:
             ratio = max_width / image.width
             new_height = int(image.height * ratio)
             image = image.resize((max_width, new_height), Image.Resampling.LANCZOS)
 
-        # 2. Convert to 1-bit black and white
-        # Invert because PIL 1=White/0=Black, but we want 1=Ink(Black) for the printer logic below
-        image = image.convert('L')
-        image = ImageOps.invert(image)
-        image = image.convert('1')
-
-        # 3. Construct ESC/POS Command: GS v 0 m xL xH yL yH d1...dk
-        width_bytes = (image.width + 7) // 8
-        header = b'\x1D\x76\x30\x00' + \
-                 width_bytes.to_bytes(2, 'little') + \
-                 image.height.to_bytes(2, 'little')
-
-        # 4. Get packed binary data
-        data = image.tobytes()
-        self.ser.write(header + data)
+        self.printer.image(image, impl='bitImageRaster')
 
     def print_fortune(self, fortune: str):
         """
         Prints a fortune for the provided string and then cuts the fortune.
         """
         # Create a "Vector" Graphic on the fly
-        img = Image.new('1', (384, 200), 1) # 1 = White background
+        img = Image.new('1', (576, 400), 1) # 1 = White background
         draw = ImageDraw.Draw(img)
-        draw.ellipse([160, 40, 224, 104], outline=0, width=2)  # Crystal Ball
-        draw.text((192, 120), "ZOLTAUR SPEAKS", fill=0, anchor="mm")
+        
+        # Draw Crystal Ball (Centered at 288)
+        # Diameter 240px
+        draw.ellipse([168, 20, 408, 260], outline=0, width=5)
+        
+        try:
+            font = ImageFont.truetype("arial.ttf", 42)
+        except IOError:
+            font = ImageFont.load_default()
+
+        draw.text((288, 330), "ZOLTAUR SPEAKS", fill=0, font=font, anchor="mm")
         self.print_graphic(img)
 
-        self.print_text(fortune)
+        if self.printer:
+            self.printer.set(align='center')
+            self.printer.text(fortune + "\n")
+            self.printer.set(align='left')
+
         self.cut()
         
 
@@ -357,12 +362,12 @@ if __name__ == "__main__":
     # Simulataur Ports
     ARDUINO_PORT = 'socket://localhost:10001'
     WLED_PORT = 'socket://localhost:10002'
-    PRINTER_PORT = 'socket://localhost:10003'
+    #PRINTER_PORT = 'socket://localhost:10003'
 
     # Hardware ports
     # ARDUINO_PORT = '/dev/ttyUSB0'
     # WLED_PORT = '/dev/ttyUSB1'
-    # PRINTER_PORT = '/dev/ttyUSB2'
+    PRINTER_PORT = 'COM17'
 
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)
