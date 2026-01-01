@@ -516,6 +516,14 @@ class Simulataur:
                         r = (base_col[0] * master_bri) // 255
                         g = (base_col[1] * master_bri) // 255
                         b = (base_col[2] * master_bri) // 255
+
+                        # Mix in White channel if present (RGBW)
+                        if len(base_col) > 3:
+                            w = (base_col[3] * master_bri) // 255
+                            r = min(255, r + w)
+                            g = min(255, g + w)
+                            b = min(255, b + w)
+
                         final_colors[i] = (r, g, b)
 
         def to_ansi(rgb):

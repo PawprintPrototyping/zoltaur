@@ -22,6 +22,14 @@ AMBIENCE_ATTRACT = "attract"
 AMBIENCE_NEUTRAL_FORTUNE= "neutral_fortune"
 AMBIENCE_BAD_FORTUNE= "bad_fortune"
 
+#Segments
+SEG_LEFT = 0
+SEG_BOTTOM = 1
+SEG_RIGHT = 2
+SEG_SCONCES = 3
+SEG_BALL = 4
+SEG_BUTTON = 5
+
 class ArduinoController:
     """
     Controller for the Arduino device using a custom serial protocol.
@@ -197,18 +205,15 @@ class WLEDController:
 
     def setup_segments(self):
         """Configures the WLED segments for the cabinet layout."""
-        # TODO: MAP segments
-        # Segment 0: Ceiling (0-20)
-        # Segment 1: Bottom (20-40)
-        # Segment 2: Sconces (40-42)
-        # Segment 3: Crystal Ball (42-43)
+        # TODO: MAP final segments
         payload = {
             "seg": [
-                {"id": 0, "start": 0,  "stop": 20, "n": "Ceiling"},
-                {"id": 1, "start": 20, "stop": 40, "n": "Bottom"},
-                {"id": 2, "start": 40, "stop": 42, "n": "Sconces"},
-                {"id": 3, "start": 42, "stop": 43, "n": "Ball"},
-                {"id": 4, "start": 43, "stop": 44, "n": "Button"}
+                {"id": SEG_LEFT, "start": 0,  "stop": 5, "n": "Left"},
+                {"id": SEG_BOTTOM, "start": 5, "stop": 10, "n": "Bottom"},
+                {"id": SEG_RIGHT, "start": 10,  "stop": 15, "n": "Right"},
+                {"id": SEG_SCONCES, "start": 15, "stop": 17, "n": "Sconces"},
+                {"id": SEG_BALL, "start": 17, "stop": 22, "n": "Ball"},
+                {"id": SEG_BUTTON, "start": 22, "stop": 23, "n": "Button"}
             ]
         }
         self.send_json(payload)
@@ -218,27 +223,27 @@ class WLEDController:
         Sets the lighting ambience.
         Modes: 'idle', 'mystical', 'bad_fortune', 'good_fortune'
         """
-        # TODO: Probably not accurate and needs to work for WRGB and not just RGB
-        # Colors [R, G, B]
-        WARM_WHITE = [255, 160, 50]
-        RED = [255, 0, 0]
-        DARK_RED = [100, 0, 0]
-        PURPLE = [128, 0, 128]
-        CYAN = [0, 255, 255]
-        GOLD = [255, 215, 0]
-        GREEN = [0, 255, 0]
-        OFF = [0, 0, 0]
-        WHITE = [255, 255, 255]
+        # Colors [R, G, B, W]
+        WARM_WHITE = [0, 0, 0, 255]
+        RED = [255, 0, 0, 0]
+        DARK_RED = [100, 0, 0, 0]
+        PURPLE = [128, 0, 128, 0]
+        CYAN = [0, 255, 255, 0]
+        GOLD = [255, 215, 0, 0]
+        GREEN = [0, 255, 0, 0]
+        OFF = [0, 0, 0, 0]
+        WHITE = [0, 0, 0, 255]
 
         if mode == AMBIENCE_ATTRACT:
             self.send_json({
                 "on": True, "bri": 128,
                 "seg": [
-                    {"id": 0, "fx": 0, "col": [WARM_WHITE]}, # Ceiling
-                    {"id": 1, "fx": 0, "col": [WARM_WHITE]}, # Bottom
-                    {"id": 2, "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Sconces (Candle)
-                    {"id": 3, "fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},      # Ball (Breathe)
-                    {"id": 4, "fx": 0, "col": [GREEN]}                              # Button (Solid Green)
+                    {"id": SEG_LEFT, "fx": 0, "col": [WARM_WHITE]}, # Left
+                    {"id": SEG_BOTTOM, "fx": 0, "col": [WARM_WHITE]}, # Bottom
+                    {"id": SEG_RIGHT, "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Right
+                    {"id": SEG_SCONCES,  "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Sconces (Candle)
+                    {"id": SEG_BALL,"fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},           # Ball (Breathe)
+                    {"id": SEG_BUTTON, "fx": 0, "col": [GREEN]}                                # Button (Solid Green)
                 ]
             })
         elif mode == AMBIENCE_BAD_FORTUNE:
