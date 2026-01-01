@@ -8,9 +8,17 @@ import random
 import readchar
 
 # Configuration
-ARDUINO_PORT = 10001
-WLED_PORT = 10002
-PRINTER_PORT = 10003
+ARDUINO_PORT = 20001
+WLED_PORT = 20002
+PRINTER_PORT = 20003
+
+# Segments
+SEG_LEFT = 0
+SEG_BOTTOM = 1
+SEG_RIGHT = 2
+SEG_SCONCES = 3
+SEG_BALL = 4
+SEG_BUTTON = 5
 
 # Arduino Protocol Commands
 CMD_READY = "?R"
@@ -36,11 +44,18 @@ class Simulataur:
         self.button_pattern = 0
         
         # WLED State (Default: Off, Black)
-        self.num_leds = 44
+        self.num_leds = 23
         self.wled_state = {
             "on": False, 
             "bri": 128, 
-            "seg": [{"id": 0, "start": 0, "stop": self.num_leds, "col": [[0,0,0]]}]
+            "seg": [
+                {"id": SEG_LEFT, "start": 0, "stop": 5, "col": [[0,0,0]]},
+                {"id": SEG_BOTTOM, "start": 5, "stop": 10, "col": [[0,0,0]]},
+                {"id": SEG_RIGHT, "start": 10, "stop": 15, "col": [[0,0,0]]},
+                {"id": SEG_SCONCES, "start": 15, "stop": 17, "col": [[0,0,0]]},
+                {"id": SEG_BALL, "start": 17, "stop": 22, "col": [[0,0,0]]},
+                {"id": SEG_BUTTON, "start": 22, "stop": 23, "col": [[0,0,0]]}
+            ]
         }
         
         self.print_queue = []
@@ -530,10 +545,16 @@ class Simulataur:
             return f"\033[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m█\033[0m"
 
         # Render Layout
-        # Ceiling: 0-19, Bottom: 20-39, SconceL: 40, SconceR: 41, Ball: 42
-        lines.append(f" CEILING:  {' '.join([to_ansi(final_colors[i]) for i in range(20)])}")
-        lines.append(f" SCONCES:  L:{to_ansi(final_colors[40])}   R:{to_ansi(final_colors[41])}      CRYSTAL BALL: {to_ansi(final_colors[42])}      BUTTON: {to_ansi(final_colors[43])}")
-        lines.append(f" BOTTOM:   {' '.join([to_ansi(final_colors[i]) for i in range(20, 40)])}")
+        left_str = ' '.join([to_ansi(final_colors[i]) for i in range(0, 5)])
+        bottom_str = ' '.join([to_ansi(final_colors[i]) for i in range(5, 10)])
+        right_str = ' '.join([to_ansi(final_colors[i]) for i in range(10, 15)])
+        
+        sconces_str = ' '.join([to_ansi(final_colors[i]) for i in range(15, 17)])
+        ball_str = ' '.join([to_ansi(final_colors[i]) for i in range(17, 22)])
+        button_str = to_ansi(final_colors[22])
+
+        lines.append(f" CABINET:  L:[{left_str}]  B:[{bottom_str}]  R:[{right_str}]")
+        lines.append(f" SCONCES:  [{sconces_str}]      BALL: [{ball_str}]      BUTTON: [{button_str}]")
 
         lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
         # Logs
