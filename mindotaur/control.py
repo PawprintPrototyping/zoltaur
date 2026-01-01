@@ -366,13 +366,13 @@ class AmbienceController:
 if __name__ == "__main__":
     # Simulataur Ports
     ARDUINO_PORT = 'socket://localhost:10001'
-    WLED_PORT = 'socket://localhost:10002'
+    # WLED_PORT = 'socket://localhost:10002'
     PRINTER_PORT = 'socket://localhost:10003'
 
     # Hardware ports
     # ARDUINO_PORT = '/dev/ttyUSB0'
-    # WLED_PORT = '/dev/ttyUSB1'
-    #PRINTER_PORT = 'COM17'
+    WLED_PORT = '/dev/ttyUSB1'
+    # PRINTER_PORT = 'COM17'
 
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)
