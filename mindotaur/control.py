@@ -271,12 +271,12 @@ class PrinterController:
                 from escpos.printer import Network
                 # Parse socket://host:port
                 parts = self.port.replace("socket://", "").split(":")
-                self.printer = Network(host=parts[0], port=int(parts[1]))
+                self.printer = Network(host=parts[0], port=int(parts[1]), profile="TM-L90")
             else:
                 from escpos.printer import Serial
                 # DTR/RTS are often needed for printers to ensure buffer doesn't overflow
                 self.printer = Serial(devfile=self.port, baudrate=self.baudrate, 
-                                      dsrdtr=True, rtscts=True, timeout=1.0)
+                                      dsrdtr=True, rtscts=True, timeout=1.0, profile="TM-L90")
             print(f"Connected to Printer on {self.port}")
         except Exception as e:
             print(f"Failed to connect to Printer: {e}")
@@ -362,12 +362,12 @@ if __name__ == "__main__":
     # Simulataur Ports
     ARDUINO_PORT = 'socket://localhost:10001'
     WLED_PORT = 'socket://localhost:10002'
-    #PRINTER_PORT = 'socket://localhost:10003'
+    PRINTER_PORT = 'socket://localhost:10003'
 
     # Hardware ports
     # ARDUINO_PORT = '/dev/ttyUSB0'
     # WLED_PORT = '/dev/ttyUSB1'
-    PRINTER_PORT = 'COM17'
+    #PRINTER_PORT = 'COM17'
 
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)

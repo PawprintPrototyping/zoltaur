@@ -11,7 +11,6 @@ import msvcrt
 ARDUINO_PORT = 10001
 WLED_PORT = 10002
 PRINTER_PORT = 10003
-PRINTER_DOWNSAMPLE = True
 
 # Arduino Protocol Commands
 CMD_READY = "?R"
@@ -19,7 +18,6 @@ CMD_HOME_STATUS = "?H"
 CMD_GO_HOME = "!H"
 CMD_STOP = "!S"
 CMD_MOVING_STATUS = "?M"
-CMD_PATTERN = "P"
 CMD_MOVE = "!M"
 CMD_GET_POS = "?M"
 CMD_BUTTON_STATUS = "?B"
@@ -190,12 +188,22 @@ class Simulataur:
                 if not buffer:
                     continue
 
-                while True:
-                    # Find first command byte (GS = 0x1D)
-                    idx = buffer.find(b'\x1D')
+                while len(buffer) > 0:
+                    # Find first command byte (ESC=0x1B, GS=0x1D)
+                    idx_esc = buffer.find(b'\x1B')
+                    idx_gs = buffer.find(b'\x1D')
                     
-                    if idx == -1:
-                        # No command, process all as text
+                    # Determine start of command
+                    cmd_idx = -1
+                    if idx_esc != -1 and idx_gs != -1:
+                        cmd_idx = min(idx_esc, idx_gs)
+                    elif idx_esc != -1:
+                        cmd_idx = idx_esc
+                    elif idx_gs != -1:
+                        cmd_idx = idx_gs
+                    
+                    # If no command, print all as text
+                    if cmd_idx == -1:
                         text = buffer.decode('ascii', errors='ignore')
                         for line in text.split('\n'):
                             if line.strip():
@@ -203,101 +211,144 @@ class Simulataur:
                         buffer = b""
                         break
                     
-                    if idx > 0:
-                        # Process text before command
-                        text = buffer[:idx].decode('ascii', errors='ignore')
+                    # If text before command, print text first
+                    if cmd_idx > 0:
+                        text = buffer[:cmd_idx].decode('ascii', errors='ignore')
                         for line in text.split('\n'):
                             if line.strip():
                                 self.print_queue.append(line.strip())
-                        buffer = buffer[idx:]
+                        buffer = buffer[cmd_idx:]
                         continue
                     
-                    # Buffer starts with 0x1D
-                    # Check for Cut: GS V B 0 (1D 56 42 00)
-                    cut_sig = b'\x1D\x56\x42\x00'
-                    if buffer.startswith(cut_sig):
-                        self.print_queue.append("<<< CUT >>>")
-                        buffer = buffer[len(cut_sig):]
-                        continue
-                        
-                    # Check for Raster: GS v 0 (1D 76 30 00)
-                    raster_sig = b'\x1D\x76\x30\x00'
-                    if buffer.startswith(raster_sig):
-                        # Need header(4) + size(4) = 8 bytes
-                        if len(buffer) < 8:
-                            break # Wait for more data
-                        
-                        # Parse size (Little Endian)
-                        xL = buffer[4]
-                        xH = buffer[5]
-                        yL = buffer[6]
-                        yH = buffer[7]
-                        
-                        width_bytes = xL + (xH * 256)
-                        height_dots = yL + (yH * 256)
-                        
-                        # Total command length = 8 header bytes + data
-                        total_len = 8 + (width_bytes * height_dots)
-                        
-                        if len(buffer) < total_len:
-                            break # Wait for more data
-                        
-                        # Render Graphic
-                        img_data = buffer[8:total_len]
-                        
-                        if PRINTER_DOWNSAMPLE:
-                            # Downsample vertically by 8 and horizontally by 4 (2 chars per byte)
-                            # to fit ~100 char width and preserve aspect ratio (approx 1.92)
-                            step_y = 8
-                            for y in range(0, height_dots, step_y):
-                                line_chars = ""
-                                for x in range(width_bytes):
-                                    # Aggregate 8 vertical lines to preserve detail
-                                    val = 0
-                                    for dy in range(step_y):
-                                        if y + dy < height_dots:
-                                            idx = ((y + dy) * width_bytes) + x
-                                            val |= img_data[idx]
-                                    
-                                    # Split byte into two 4-bit chunks (nibbles) -> 2 chars per byte
-                                    # High nibble (left 4 pixels), Low nibble (right 4 pixels)
-                                    nibbles = [(val >> 4) & 0x0F, val & 0x0F]
-                                    
-                                    for nibble in nibbles:
-                                        # Map 4-pixel block density to ASCII
-                                        density = bin(nibble).count('1')
-                                        chars = " .:!#"
-                                        line_chars += chars[density]
-                                            
-                                self.print_queue.append(line_chars)
-                        else:
-                            # 1:1 Rendering (1 char per pixel)
-                            for y in range(height_dots):
-                                line_chars = ""
-                                for x in range(width_bytes):
-                                    idx = (y * width_bytes) + x
-                                    byte_val = img_data[idx]
-                                    for b in range(7, -1, -1):
-                                        bit = (byte_val >> b) & 1
-                                        line_chars += "#" if bit else " "
-                                self.print_queue.append(line_chars)
-                        
-                        buffer = buffer[total_len:]
-                        continue
+                    # Process Command at buffer[0]
+                    cmd = buffer[0]
                     
-                    # Check for partial commands (wait if potential match)
-                    if len(buffer) < 4 and cut_sig.startswith(buffer):
-                        break
-                    if len(buffer) < 8 and raster_sig.startswith(buffer):
-                        break
+                    # ESC Commands
+                    if cmd == 0x1B:
+                        # ESC @ (Init)
+                        if buffer.startswith(b'\x1B\x40'):
+                            buffer = buffer[2:]
+                            continue
+                        # ESC a n (Align)
+                        if buffer.startswith(b'\x1B\x61'):
+                            if len(buffer) < 3: break # Wait for data
+                            buffer = buffer[3:]
+                            continue
+                        # ESC 2 (Default Line Spacing)
+                        if buffer.startswith(b'\x1B\x32'):
+                            buffer = buffer[2:]
+                            continue
+                        # ESC 3 n (Set Line Spacing)
+                        if buffer.startswith(b'\x1B\x33'):
+                            if len(buffer) < 3: break
+                            buffer = buffer[3:]
+                            continue
+                        # ESC d n (Print and feed n lines)
+                        if buffer.startswith(b'\x1B\x64'):
+                            if len(buffer) < 3: break
+                            buffer = buffer[3:]
+                            continue
+                        # ESC ! n (Select Print Mode)
+                        if buffer.startswith(b'\x1B\x21'):
+                            if len(buffer) < 3: break
+                            buffer = buffer[3:]
+                            continue
+                        # ESC t n (Select Character Code Table)
+                        if buffer.startswith(b'\x1B\x74'):
+                            if len(buffer) < 3: break
+                            buffer = buffer[3:]
+                            continue
+                        # Unknown ESC, skip
+                        buffer = buffer[1:]
+                        continue
+
+                    # GS Commands
+                    if cmd == 0x1D:
+                        # GS V m (Cut)
+                        if buffer.startswith(b'\x1D\x56'):
+                            if len(buffer) < 3: break
+                            m = buffer[2]
+                            # Function A: GS V m (m=0,1,48,49)
+                            if m == 0 or m == 1 or m == 48 or m == 49:
+                                self.print_queue.append("<<< CUT >>>")
+                                buffer = buffer[3:]
+                                continue
+                            # Function B: GS V m n (m=65,66)
+                            if m == 65 or m == 66:
+                                if len(buffer) < 4: break
+                                self.print_queue.append("<<< CUT >>>")
+                                buffer = buffer[4:]
+                                continue
                         
-                    # Unknown command or malformed, skip 0x1D
-                    buffer = buffer[1:]
+                        # GS v 0 m (Raster)
+                        if buffer.startswith(b'\x1D\x76\x30'):
+                            if len(buffer) < 8: break
+                            # m = buffer[3]
+                            xL = buffer[4]
+                            xH = buffer[5]
+                            yL = buffer[6]
+                            yH = buffer[7]
+                            
+                            width_bytes = xL + (xH * 256)
+                            height_dots = yL + (yH * 256)
+                            total_len = 8 + (width_bytes * height_dots)
+                            
+                            if len(buffer) < total_len: break
+                            
+                            img_data = buffer[8:total_len]
+                            self._render_raster(width_bytes, height_dots, img_data)
+                            buffer = buffer[total_len:]
+                            continue
+                            
+                        # Unknown GS, skip
+                        buffer = buffer[1:]
+                        continue
 
             except Exception:
                 break
         self.log(f"Printer disconnected")
         conn.close()
+
+    def _render_raster(self, width_bytes, height_dots, img_data):
+        # Improved rendering using Block Elements for better aspect ratio and resolution.
+        # We map a 6x12 pixel area to a single character using 2x2 sub-block logic.
+        # This preserves the ~1:2 aspect ratio of terminal characters and fits 576 dots into 96 chars.
+        
+        width_pixels = width_bytes * 8
+        step_x = 6
+        step_y = 12
+        
+        # Block Elements Map (TL, TR, BL, BR)
+        # 0=Empty, 1=TL, 2=TR, 4=BL, 8=BR
+        blocks = [
+            " ", "▘", "▝", "▀", "▖", "▌", "▞", "▛",
+            "▗", "▚", "▐", "▜", "▄", "▙", "▟", "█"
+        ]
+        
+        for y in range(0, height_dots, step_y):
+            line_chars = ""
+            for x in range(0, width_pixels, step_x):
+                quads = 0
+                
+                # Helper to check for ANY pixel in a region (preserves thin lines)
+                def check_region(rx, ry, rw, rh):
+                    for dy in range(rh):
+                        if y + ry + dy >= height_dots: continue
+                        for dx in range(rw):
+                            if x + rx + dx >= width_pixels: continue
+                            px, py = x + rx + dx, y + ry + dy
+                            byte_idx = (py * width_bytes) + (px // 8)
+                            if byte_idx < len(img_data) and (img_data[byte_idx] >> (7 - (px % 8))) & 1:
+                                return True
+                    return False
+
+                if check_region(0, 0, 3, 6): quads |= 1 # TL
+                if check_region(3, 0, 3, 6): quads |= 2 # TR
+                if check_region(0, 6, 3, 6): quads |= 4 # BL
+                if check_region(3, 6, 3, 6): quads |= 8 # BR
+                
+                line_chars += blocks[quads]
+            self.print_queue.append(line_chars)
 
     def process_arduino_cmd(self, cmd_full):
         """Parses Arduino commands and updates state."""
@@ -320,12 +371,6 @@ class Simulataur:
             return "<S!>"
         elif cmd == CMD_MOVING_STATUS:
             return "<M1>" if self.is_moving else "<M0>"
-        elif cmd.startswith(CMD_PATTERN):
-            # Pattern Command <PX>
-            pat_id = cmd[len(CMD_PATTERN):]
-            self.log(f"CMD: Pattern {pat_id}")
-            self.trigger_effects(pat_id)
-            return cmd_full
         elif cmd.startswith(CMD_MOVE):
             # Move Command <!MNXXX>
             try:
@@ -352,15 +397,6 @@ class Simulataur:
             self.button_pattern = 0
             return resp
         return None
-
-    def trigger_effects(self, pattern_hex):
-        """Simulates Printer based on pattern commands."""
-        
-        # Simulate Printer if pattern is specific (e.g., FF)
-        # Or just randomly for simulation fun
-        if pattern_hex == "FF" or random.random() > 0.8: 
-            self.print_queue.append("Fortune: The stars align.")
-            self.print_queue.append("<<< CUT >>>")
 
     def process_wled_json(self, json_str):
         """Parses WLED JSON and updates state."""
@@ -444,7 +480,7 @@ class Simulataur:
         
         # Peripherals Visualization
         lines.append("════════════════════════════════════════════════════════════════════════════════════════════════════════")
-        lines.append(" PRINTER OUTPUT:")
+        lines.append(" PRINTER OUTPUT (downsampled):")
         display_lines = self.printer_display_lines[-10:]
         # Pad with empty lines if needed to maintain height
         while len(display_lines) < 10:
