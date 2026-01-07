@@ -102,8 +102,8 @@ class Simulataur:
         threading.Thread(target=self.run_server, args=(ARDUINO_PORT, self.handle_arduino_client), daemon=True).start()
         threading.Thread(target=self.run_server, args=(WLED_PORT, self.handle_wled_client), daemon=True).start()
         threading.Thread(target=self.run_server, args=(PRINTER_PORT, self.handle_printer_client), daemon=True).start()
-        self.button = gpiozero.Button(4, bounce_time=0.02)
-        self.button.when_pressed = self._button_pressed
+        #self.button = gpiozero.Button(4, bounce_time=0.02)
+        #self.button.when_pressed = self._button_pressed
         sys.stdout.write("\033[2J")
         try:
             while self.running:
