@@ -2,6 +2,9 @@ import serial
 import json
 import time
 import gpiozero
+import os
+import subprocess
+import random
 from typing import Optional, Dict, Any
 from warnings import deprecated
 from PIL import Image, ImageDraw, ImageOps, ImageFont
@@ -374,6 +377,49 @@ class AmbienceController:
         elif mode == AMBIENCE_BAD_FORTUNE:
             self.wled.set_ambience(AMBIENCE_BAD_FORTUNE)
 
+class AudioController:
+    """
+    This class manages audio playback for the Zoltaur.s
+    """
+    def __init__(self):
+        pass
+
+    def pick_random_sound(self, category: str) -> str:
+        """
+        Picks a random sound file from the specified category.  The sound library
+        is located at ../sounds relative to this script.
+        """
+        # Get the sound library path
+        sound_library_path = os.path.join(os.path.dirname(__file__), '..', 'sounds',
+                                            category)
+        if not os.path.isdir(sound_library_path):
+            print(f"Sound library category path does not exist: {sound_library_path}")
+            return ""
+
+        sound_files = [f for f in os.listdir(sound_library_path)
+                        if os.path.isfile(os.path.join(sound_library_path, f))]
+        if not sound_files:
+            print(f"No sound files found in category: {category}")
+            return ""
+        return os.path.join(sound_library_path, random.choice(sound_files))
+
+    def miami_sound_machine(self, category: str):
+        """
+        Pick random sounds from the sound library and play them in sequence:
+        announcements, then preludes, then completions.
+
+        Note:
+            The rhythm is going to get you.
+        """
+        sound_file = self.pick_random_sound(category)
+        if sound_file:
+            self.play_sound(sound_file)
+
+    def play_sound(self, sound_file: str):
+        """Plays a sound file synchronously."""
+        # aplay -D plughw:CARD=HC6,DEV=0
+        subprocess.run(["aplay", "-D", "plughw:CARD=HC6,DEV=0", sound_file])
+
 if __name__ == "__main__":
     # Simulataur Ports
     ARDUINO_PORT = 'socket://localhost:20001'
@@ -414,7 +460,11 @@ if __name__ == "__main__":
 
                 # a) play a sound
                 print(">> Playing Sound...")
-                # TODO: Add sound playing logic here, "Zoltaur speaks! etc etc.."
+                # Play an announcement and then prelude
+                audio = AudioController()
+                audio.miami_sound_machine('announcements')
+                time.sleep(1)  # brief pause before next action
+                audio.miami_sound_machine('preludes')
 
                 # b) wave arm over crystal ball
                 print(">> Waving Arm...")
@@ -424,9 +474,10 @@ if __name__ == "__main__":
                 print(">> Setting Ambience...")
                 ambience.set_ambience(AMBIENCE_BAD_FORTUNE)
 
-                # d) print fortune
+                # d) print fortune and play completion audio
                 print(">> Printing Fortune...")
                 printer.print_fortune("Fortune: The stars align.")
+                audio.miami_sound_machine('completions')
 
                 # e) move back to idle mode
                 print(">> Returning to Idle...")
