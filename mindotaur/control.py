@@ -277,6 +277,11 @@ class PrinterController:
                 # Parse socket://host:port
                 parts = self.port.replace("socket://", "").split(":")
                 self.printer = Network(host=parts[0], port=int(parts[1]), profile="TM-L90")
+            elif self.port.startswith("usb://"):
+                from escpos.printer import Usb
+                # Parse usb://vendor:product
+                parts = self.port.replace("usb://", "").split(":")
+                self.printer = Usb(int(parts[0], 16), int(parts[1], 16), profile="TM-L90")
             else:
                 from escpos.printer import Serial
                 # DTR/RTS are often needed for printers to ensure buffer doesn't overflow
@@ -366,13 +371,14 @@ class AmbienceController:
 if __name__ == "__main__":
     # Simulataur Ports
     ARDUINO_PORT = 'socket://localhost:20001'
-    WLED_PORT = 'socket://localhost:20002'
-    PRINTER_PORT = 'socket://localhost:20003'
+    # WLED_PORT = 'socket://localhost:20002'
+    # PRINTER_PORT = 'socket://localhost:20003'
 
     # Hardware ports
     # ARDUINO_PORT = '/dev/ttyUSB0'
-    # WLED_PORT = '/dev/esp32_wled'
-    # PRINTER_PORT = 'COM17'
+    WLED_PORT = '/dev/esp32_wled'
+    PRINTER_PORT = 'usb://0x04b8:0x0202' # Linux
+    #PRINTER_PORT = 'COM17' # Windows
 
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)
