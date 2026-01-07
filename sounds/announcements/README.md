@@ -1,0 +1,1 @@
+Announcements: played when the button is pressed.  Ex: "Zoltaur will deliver your fortune!"
