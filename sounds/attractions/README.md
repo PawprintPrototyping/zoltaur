@@ -1,0 +1,1 @@
+Attractions: played randomly during the idle loop while in attract mode.

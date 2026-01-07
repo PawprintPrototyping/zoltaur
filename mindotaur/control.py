@@ -1,7 +1,9 @@
 import serial
 import json
 import time
+import gpiozero
 from typing import Optional, Dict, Any
+from warnings import deprecated
 from PIL import Image, ImageDraw, ImageOps, ImageFont
 
 # Arduino Protocol Commands
@@ -161,8 +163,12 @@ class ArduinoController:
                 pass
         return -1
 
+    @deprecated("Button is currently handled by RPi GPIO.")
     def get_button_pattern(self) -> int:
         """
+        Note:
+            Deprecated.  Button is currently handled by RPi GPIO.
+
         Check for button pattern events.
         Command: <?B> -> <BX> where X is the pattern ID.
         """
@@ -384,6 +390,7 @@ if __name__ == "__main__":
     wled = WLEDController(WLED_PORT)
     printer = PrinterController(PRINTER_PORT)
     ambience = AmbienceController(arduino, wled, printer)
+    button = gpiozero.Button(4, bounce_time=0.02)
 
     try:
         print("Waiting for Arduino...")
@@ -399,8 +406,9 @@ if __name__ == "__main__":
 
         # 3) poll until there is a button press
         while True:
-            pattern = arduino.get_button_pattern()
-            
+            button.wait_for_press()
+            pattern = button_pattern = 1
+
             if pattern > 0:
                 print(f"Input Detected! Pattern: {pattern}")
 
@@ -425,7 +433,7 @@ if __name__ == "__main__":
                 arduino.go_home()
                 ambience.set_ambience(AMBIENCE_ATTRACT)
             
-            time.sleep(0.2)
+            # time.sleep(0.2)
 
     except KeyboardInterrupt:
         print("Stopping...")
