@@ -6,6 +6,7 @@ import sys
 import queue
 import random
 import readchar
+import gpiozero
 
 # Configuration
 ARDUINO_PORT = 20001
@@ -68,6 +69,10 @@ class Simulataur:
         self.input_thread = threading.Thread(target=self._handle_input, daemon=True)
         self.input_thread.start()
 
+    def _button_pressed(self):
+        self.button_pattern = random.randint(1, 5)
+        self.log(f"UI: Button Pattern {self.button_pattern} Detected")
+
     def _handle_input(self):
         """Dedicated thread to handle blocking terminal input."""
         while self.running:
@@ -76,8 +81,7 @@ class Simulataur:
                 key = readchar.readkey()
                 
                 if key == readchar.key.SPACE:
-                    self.button_pattern = random.randint(1, 5)
-                    self.log(f"UI: Button Pattern {self.button_pattern} Detected")
+                    self._button_pressed()
                 elif key == readchar.key.CTRL_C:
                     self.running = False
             except Exception:
@@ -98,7 +102,8 @@ class Simulataur:
         threading.Thread(target=self.run_server, args=(ARDUINO_PORT, self.handle_arduino_client), daemon=True).start()
         threading.Thread(target=self.run_server, args=(WLED_PORT, self.handle_wled_client), daemon=True).start()
         threading.Thread(target=self.run_server, args=(PRINTER_PORT, self.handle_printer_client), daemon=True).start()
-
+        self.button = gpiozero.Button(4, bounce_time=0.02)
+        self.button.when_pressed = self._button_pressed
         sys.stdout.write("\033[2J")
         try:
             while self.running:

@@ -12,3 +12,6 @@ readchar==4.2.1
 setuptools==80.9.0
 six==1.17.0
 wheel==0.45.1
+gpiozero==2.0.1
+colorzero==2.0
+lgpio==0.1.0.1
