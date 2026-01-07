@@ -20,3 +20,22 @@
       owner: "root"
       group: "root"
       mode: "644"
+
+  - name: Make esp32 WLED rules
+    ansible.builtin.template:
+      src: "etc/udev/rules.d/99-esp32.rules"
+      dest: "/etc/udev/rules.d/99-esp32.rules"
+      owner: "root"
+      group: "root"
+      mode: "644"
+
+  - name: Make thermal printer rules
+    ansible.builtin.template:
+      src: "etc/udev/rules.d/99-thermal-printer.rules"
+      dest: "/etc/udev/rules.d/99-thermal-printer.rules"
+      owner: "root"
+      group: "root"
+      mode: "644"
+
+  - name: update udev rules
+    ansible.builtin.command: udevadm trigger
