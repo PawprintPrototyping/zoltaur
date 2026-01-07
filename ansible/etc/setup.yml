@@ -12,6 +12,8 @@
     ansible.builtin.apt:
       name: sox
       state: present
+      name: libusb
+      state: present
 
   - name: Make USB sound card the default
     ansible.builtin.template:
