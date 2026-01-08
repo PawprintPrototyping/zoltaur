@@ -76,14 +76,23 @@ for vid, pid, name in usbdevs:
 import os
 from csv import reader
 fortune_file_path = "Zoltaur Content - Fortunes.csv"
-fortune_count = 0
 if os.path.exists(fortune_file_path):
-    with open(fortune_file_path, "r") as file:
-        csv_reader = reader(file)
-        csv_reader.__next__()  # Skip header row
-        for row in csv_reader:
-            fortune_count += 1
-    st.info(f"Number of fortunes available: {fortune_count}")
+    mtime = os.path.getmtime(fortune_file_path)
+    # only refresh the fortunes if the file has changed
+    if 'fortune_file_mtime' not in st.session_state or st.session_state.fortune_file_mtime != mtime:
+        st.session_state.fortune_file_mtime = mtime
+        st.session_state.fortunes = []
+        st.session_state.fortune_count = 0
+        with open(fortune_file_path, "r") as file:
+            csv_reader = reader(file)
+            csv_reader.__next__()  # Skip header row
+            for row in csv_reader:
+                st.session_state.fortunes.append(row)
+                st.session_state.fortune_count += 1
+    # pick a random one
+    import random
+    random_fortune = random.choice(st.session_state.fortunes) if st.session_state.fortunes else ""
+    st.info(f"Number of fortunes available: {st.session_state.fortune_count}, random example: {random_fortune[0] if random_fortune else 'N/A'}")
 else:
     st.error(f"Fortune file '{fortune_file_path}' not found.")
 
