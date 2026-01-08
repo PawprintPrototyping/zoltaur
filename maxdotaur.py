@@ -8,6 +8,17 @@ def startup_control():
     subprocess.Popen(['python3', 'mindotaur/control.py'])
     time.sleep(2)  # give it a moment to start
 
+def shutdown_control():
+    # this stops control.py in mindotaur
+    import psutil
+    for proc in psutil.process_iter(['name', 'cmdline']):
+        if proc.info['name'] == 'python3' or proc.info['name'] == 'python':
+            cmdline = proc.info['cmdline']
+            if len(cmdline) > 1 and 'mindotaur/control.py' in cmdline[1]:
+                proc.terminate()
+                proc.wait()
+                break
+
 def get_usb_details(device: usb.core.Device) -> str:
     if device is None:
         return "Device not found."
@@ -42,6 +53,7 @@ except ImportError:
     st.warning("psutil module not installed; cannot check process status.")
 if process_running:
     st.success("Zoltaur Control Process is running.")
+    st.button("Stop Control Process", on_click=shutdown_control)
 else:
     st.error("Zoltaur Control Process is NOT running.")
     st.button("Start Control Process", on_click=startup_control)
