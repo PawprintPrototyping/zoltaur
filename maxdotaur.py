@@ -1,16 +1,17 @@
 import time
+import random
+import subprocess
 import streamlit as st
 import usb.core
+import psutil
 
 def startup_control():
     # this runs control.py in mindotaur
-    import subprocess
     subprocess.Popen(['python3', 'mindotaur/control.py'])
     time.sleep(2)  # give it a moment to start
 
 def shutdown_control():
     # this stops control.py in mindotaur
-    import psutil
     for proc in psutil.process_iter(['name', 'cmdline']):
         if proc.info['name'] == 'python3' or proc.info['name'] == 'python':
             cmdline = proc.info['cmdline']
@@ -42,7 +43,6 @@ st.metric("System Temperature", f"{temp_degC:.1f} °C")
 # see if the control process is running
 process_running = False
 try:
-    import psutil
     for proc in psutil.process_iter(['name']):
         if proc.info['name'] == 'python3' or proc.info['name'] == 'python':
             cmdline = proc.cmdline()
@@ -85,14 +85,13 @@ if os.path.exists(fortune_file_path):
         st.session_state.fortune_count = 0
         with open(fortune_file_path, "r") as file:
             csv_reader = reader(file)
-            csv_reader.__next__()  # Skip header row
+            st.session_state.fortune_column_names = csv_reader.__next__()
+            csv_reader.__next__()
             for row in csv_reader:
                 st.session_state.fortunes.append(row)
                 st.session_state.fortune_count += 1
-    # pick a random one
-    import random
     random_fortune = random.choice(st.session_state.fortunes) if st.session_state.fortunes else ""
-    st.info(f"Number of fortunes available: {st.session_state.fortune_count}, random example: {random_fortune[0] if random_fortune else 'N/A'}")
+    st.info(f"Number of fortunes available: {st.session_state.fortune_count}")
 else:
     st.error(f"Fortune file '{fortune_file_path}' not found.")
 
@@ -108,5 +107,13 @@ for category in audio_categories:
     else:
         st.error(f"Audio category folder '{sound_library_path}' not found.")
 
+# create a searchable table of the fortunes
+if 'fortunes' in st.session_state and st.session_state.fortunes:
+    import pandas as pd
+
+    df = pd.DataFrame(st.session_state.fortunes, columns=st.session_state.fortune_column_names)
+    st.dataframe(df)
+
+st.info(f"Random fortune example: {random_fortune[0] if random_fortune else 'No fortunes available.'}")
 time.sleep(1)
 st.rerun()
