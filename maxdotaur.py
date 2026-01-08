@@ -39,6 +39,10 @@ st.title("Zoltaur Control Panel")
 with open("/sys/class/thermal/thermal_zone0/temp", "r") as f:
     temp_degC = int(f.read().strip()) / 1000
 st.metric("System Temperature", f"{temp_degC:.1f} °C")
+if temp_degC > 85:
+    st.error("Critical: System temperature is too high, CPU will be very throttled!")
+elif temp_degC > 80:
+    st.warning("Warning: System temperature is high, CPU will be throttled")
 
 # see if the control process is running
 process_running = False
@@ -115,5 +119,5 @@ if 'fortunes' in st.session_state and st.session_state.fortunes:
     st.dataframe(df)
 
 st.info(f"Random fortune example: {random_fortune[0] if random_fortune else 'No fortunes available.'}")
-time.sleep(1)
+time.sleep(5)
 st.rerun()
