@@ -5,9 +5,13 @@ import gpiozero
 import os
 import subprocess
 import random
+import csv
 from typing import Optional, Dict, Any
 from warnings import deprecated
-from PIL import Image, ImageDraw, ImageOps, ImageFont
+from PIL import Image, ImageFont, ImageDraw
+from pilmoji import Pilmoji
+import escpos
+import escpos.printer
 
 # Arduino Protocol Commands
 CMD_READY = "?R"
@@ -34,6 +38,10 @@ SEG_RIGHT = 2
 SEG_SCONCES = 3
 SEG_BALL = 4
 SEG_BUTTON = 5
+
+# USB Printer IDs
+VENDOR_ID = 0x04b8
+PRODUCT_ID = 0x0202
 
 class ArduinoController:
     """
@@ -273,6 +281,10 @@ class PrinterController:
     """
     Controller for Thermal Printer via ESC/POS commands.
     """
+
+    MAX_WIDTH = 576 # Pixel width limit
+    FONT_SIZE = 48
+
     def __init__(self, port: str, baudrate: int = 9600):
         self.port = port
         self.baudrate = baudrate
@@ -324,7 +336,7 @@ class PrinterController:
         if not self.printer:
             return
 
-        max_width = 576
+        max_width = self.MAX_WIDTH
         if image.width > max_width:
             ratio = max_width / image.width
             new_height = int(image.height * ratio)
@@ -332,34 +344,73 @@ class PrinterController:
 
         self.printer.image(image, impl='bitImageRaster')
 
-    def print_fortune(self, fortune: str):
-        """
-        Prints a fortune for the provided string and then cuts the fortune.
-        """
-        # Create a "Vector" Graphic on the fly
-        img = Image.new('1', (576, 400), 1) # 1 = White background
-        draw = ImageDraw.Draw(img)
+    def get_wrapped_text(self, text: str, font: ImageFont.FreeTypeFont, max_pixel_width: int) -> list[str]:
+        """Wrap text to fit within a specified pixel width when rendered with the given font."""
+        words = text.split(' ')
+        lines = []
+        current_line = []
+
+        for word in words:
+            # Measure line width if this word is added
+            test_line = ' '.join(current_line + [word])
+            # Use a temporary image to measure text size
+            bbox = ImageDraw.Draw(Image.new('1', (1, 1))).textbbox((0, 0), test_line, font=font)
+            line_width = bbox[2] - bbox[0]
+
+            if line_width <= max_pixel_width:
+                current_line.append(word)
+            else:
+                lines.append(' '.join(current_line))
+                current_line = [word]
         
-        # Draw Crystal Ball (Centered at 288)
-        # Diameter 240px
-        draw.ellipse([168, 20, 408, 260], outline=0, width=5)
-        
+        lines.append(' '.join(current_line))
+        return lines
+
+    def print_fortune(self):
+        """
+        Prints a random fortune from the CSV file and then cuts the fortune.
+        """
+
         try:
-            font = ImageFont.truetype("arial.ttf", 42)
-        except IOError:
-            font = ImageFont.load_default()
+            self.printer = escpos.printer.Usb(VENDOR_ID, PRODUCT_ID, profile="TM-L90")
+            self.printer.open()
+            # sanity check
+            if self.printer.profile.profile_data['media']['width']['pixels'] != self.MAX_WIDTH:
+                print("Warning: Printer max width does not match expected width.")
+            print("USB printer initialized successfully.")
+            self.printer.image("zoltaur-small.jpg")
+            self.printer.set(align="center", double_height=True, double_width=True, bold=True, underline=True)
+            self.print_line("Your Fortune Is\n")
 
-        draw.text((288, 330), "ZOLTAUR SPEAKS", fill=0, font=font, anchor="mm")
-        self.print_graphic(img)
+            # read in the fortunes
+            fortunes = []
+            with open("Zoltaur Content - Fortunes.csv", "r") as file:
+                csv_reader = csv.reader(file)
+                csv_reader.__next__()  # Skip header row
+                for row in csv_reader:
+                    fortunes.append(row[0])
+            fortune = random.choice(fortunes)
+            self.printer.set(normal_textsize=True, bold=False, underline=False)
+            font = ImageFont.truetype('Roboto-VariableFont_wdth,wght.ttf', self.FONT_SIZE)
+            wrapped_lines = self.get_wrapped_text(fortune, font, self.MAX_WIDTH)
 
-        if self.printer:
-            self.printer.set(align='center')
-            self.printer.text(fortune + "\n")
-            self.printer.set(align='left')
+            # create a canvas and pad it (value determined by testing)
+            line_height = self.FONT_SIZE + 10
+            canvas_height = len(wrapped_lines) * line_height
+            canvas = Image.new('RGBA', (self.MAX_WIDTH, canvas_height), (255, 255, 255, 255))
 
-        self.cut()
-        
+            with Pilmoji(canvas) as pilmoji:
+                for i, line in enumerate(wrapped_lines):
+                    pilmoji.text((0, i * line_height), line, fill=(0, 0, 0), font=font)
 
+            # convert to black and white, then print it
+            bw_canvas = canvas.convert('L').convert('1', dither=Image.Dither.NONE)
+            bw_canvas.save("bw_canvas.bmp")
+            self.printer.image("bw_canvas.bmp")
+            self.print_text("\n\n\n\n")
+            self.cut()
+        except:
+            print("Failed to initialize USB printer.")
 
 class AmbienceController:
     """
@@ -379,7 +430,7 @@ class AmbienceController:
 
 class AudioController:
     """
-    This class manages audio playback for the Zoltaur.s
+    This class manages audio playback for the Zoltaur.
     """
     def __init__(self):
         pass
@@ -397,7 +448,8 @@ class AudioController:
             return ""
 
         sound_files = [f for f in os.listdir(sound_library_path)
-                        if os.path.isfile(os.path.join(sound_library_path, f))]
+                        if os.path.isfile(os.path.join(sound_library_path, f))
+                        and f.lower().endswith('.wav')]
         if not sound_files:
             print(f"No sound files found in category: {category}")
             return ""
@@ -429,7 +481,7 @@ if __name__ == "__main__":
     # Hardware ports
     # ARDUINO_PORT = '/dev/ttyUSB0'
     WLED_PORT = '/dev/esp32_wled'
-    PRINTER_PORT = 'usb://0x04b8:0x0202' # Linux
+    PRINTER_PORT = f'usb://0x{VENDOR_ID:x}:0x{PRODUCT_ID:x}' # Linux
     #PRINTER_PORT = 'COM17' # Windows
 
     arduino = ArduinoController(ARDUINO_PORT)
@@ -448,12 +500,20 @@ if __name__ == "__main__":
         arduino.go_home()
         wled.setup_segments()
         ambience.set_ambience(AMBIENCE_ATTRACT)
+        audio = AudioController()
+        pattern = 0
         print("Zoltaur is listening...")
 
         # 3) poll until there is a button press
         while True:
-            button.wait_for_press()
-            pattern = button_pattern = 1
+            # 1% chance of playing an atttraction sound
+            # 1% * 20 (poll every 0.2s) = once every ~20s on average
+            if random.random() < 0.01:
+                print(">> Playing Attraction Sound...")
+                audio.miami_sound_machine('attractions')
+
+            if button.is_pressed:
+                pattern = button_pattern = 1
 
             if pattern > 0:
                 print(f"Input Detected! Pattern: {pattern}")
@@ -461,9 +521,7 @@ if __name__ == "__main__":
                 # a) play a sound
                 print(">> Playing Sound...")
                 # Play an announcement and then prelude
-                audio = AudioController()
                 audio.miami_sound_machine('announcements')
-                time.sleep(1)  # brief pause before next action
                 audio.miami_sound_machine('preludes')
 
                 # b) wave arm over crystal ball
@@ -476,15 +534,17 @@ if __name__ == "__main__":
 
                 # d) print fortune and play completion audio
                 print(">> Printing Fortune...")
-                printer.print_fortune("Fortune: The stars align.")
+                printer.print_fortune()
                 audio.miami_sound_machine('completions')
 
                 # e) move back to idle mode
                 print(">> Returning to Idle...")
                 arduino.go_home()
                 ambience.set_ambience(AMBIENCE_ATTRACT)
-            
-            # time.sleep(0.2)
+
+                pattern = 0
+
+            time.sleep(0.2)
 
     except KeyboardInterrupt:
         print("Stopping...")
