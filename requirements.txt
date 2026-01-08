@@ -58,4 +58,5 @@ tzdata==2025.3
 urllib3==2.6.3
 viivakoodi==0.8.0
 watchdog==6.0.0
-wheel==0.45.1
+# See https://github.com/jay3332/pilmoji/issues/42#issuecomment-3640503499 for why (lol)
+git+https://github.com/jay3332/pilmoji@2.0
