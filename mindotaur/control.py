@@ -324,10 +324,10 @@ class PrinterController:
             if self.printer.profile.profile_data['media']['width']['pixels'] != self.MAX_WIDTH:
                 print("Warning: Printer max width does not match expected width.")
             print("USB printer initialized successfully.")
-            self.printer.image("zoltaur-small.jpg")
             self.printer.set(align="center", double_height=True, double_width=True, bold=True, underline=True)
             self.print_line("Your Fortune Is\n")
 
+            self.printer.image("laurels-small.png")
             # read in the fortunes
             fortunes = []
             with open("Zoltaur Content - Fortunes.csv", "r") as file:
@@ -353,10 +353,15 @@ class PrinterController:
             bw_canvas = canvas.convert('L').convert('1', dither=Image.Dither.NONE)
             bw_canvas.save("bw_canvas.bmp")
             self.printer.image("bw_canvas.bmp")
+            self.printer.image("laurels-small.png")
+
+            self.printer.image("zoltaur-small.jpg")
+
             self.print_text("\n\nhttps://pawprintprototyping.org/\nFurther Confusion 2026\n\n")
             self.cut()
-        except:
-            print("Failed to initialize USB printer.")
+            self.printer.close()
+        except Exception as e:
+            print(f"Failed to initialize USB printer: {e}")
 
 class AmbienceController:
     """
@@ -405,7 +410,7 @@ class AudioController:
             sound_choice = sound_files[0]
         else:
             sound_choice = random.choice(sound_files)
-            while sound_choice != self.last_sounds.get(category, sound_choice):
+            while sound_choice == self.last_sounds.get(category, sound_choice):
                 sound_choice = random.choice(sound_files)
             self.last_sounds[category] = sound_choice
         return os.path.join(sound_library_path, sound_choice)
