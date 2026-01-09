@@ -7,7 +7,6 @@ import subprocess
 import random
 import csv
 from typing import Optional, Dict, Any
-from warnings import deprecated
 from PIL import Image, ImageFont, ImageDraw
 from pilmoji import Pilmoji
 import escpos
@@ -46,7 +45,7 @@ PRODUCT_ID = 0x0202
 class ArduinoController:
     """
     Controller for the Arduino device using a custom serial protocol.
-    Protocol format: <Command[Data]>
+    Protocol format: Command[Data]\n
     Data is typically Hex encoded.
     """
     def __init__(self, port: str, baudrate: int = 115200, timeout: float = 1.0):
@@ -74,12 +73,11 @@ class ArduinoController:
             self.ser.close()
 
     def _send_command(self, cmd_body: str) -> None:
-        """Wraps the command body in < > and sends it."""
         if not self.ser or not self.ser.is_open:
             print("Error: Serial port not open")
             return
         
-        full_cmd = f"<{cmd_body}>"
+        full_cmd = f"{cmd_body}\n"
         try:
             self.ser.write(full_cmd.encode('ascii'))
             self.ser.flush()
@@ -87,22 +85,18 @@ class ArduinoController:
             print(f"Error sending command: {e}")
 
     def _read_response(self) -> Optional[str]:
-        """Reads from serial until '>', then strips delimiters."""
+        """Reads from serial, then strips delimiters."""
         if not self.ser or not self.ser.is_open:
             return None
 
         try:
-            # Read until the closing bracket '>'
-            response = self.ser.read_until(b'>')
+            response = self.ser.readline()
             if not response:
                 return None
             
             response_str = response.decode('ascii', errors='ignore').strip()
+            return response_str
             
-            # Validate framing
-            if response_str.startswith('<') and response_str.endswith('>'):
-                return response_str[1:-1] # Remove < and >
-            return None
         except serial.SerialException as e:
             print(f"Error reading response: {e}")
             return None
@@ -111,8 +105,7 @@ class ArduinoController:
         """Checks if device is ready. Command: ?R -> ?R X"""
         self._send_command(CMD_READY)
         resp = self._read_response()
-        return resp == CMD_READY + " 1"
-
+        return resp == CMD_READY  + " 1"
 
     def hand_go_home(self) -> bool:
         """Sends hand to home. Command: !HH -> !HH"""
@@ -436,7 +429,7 @@ class AudioController:
 
 if __name__ == "__main__":
     # Simulataur Ports
-    #ARDUINO_PORT = 'socket://localhost:20001'
+    # ARDUINO_PORT = 'socket://localhost:20001'
     # WLED_PORT = 'socket://localhost:20002'
     # PRINTER_PORT = 'socket://localhost:20003'
 
