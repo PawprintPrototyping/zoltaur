@@ -433,7 +433,7 @@ class AudioController:
     This class manages audio playback for the Zoltaur.
     """
     def __init__(self):
-        pass
+        self.last_sounds = {}
 
     def pick_random_sound(self, category: str) -> str:
         """
@@ -453,7 +453,16 @@ class AudioController:
         if not sound_files:
             print(f"No sound files found in category: {category}")
             return ""
-        return os.path.join(sound_library_path, random.choice(sound_files))
+
+        # Don't pick the last sound that we played:
+        if len(sound_files) == 1:
+            sound_choice = sound_files[0]
+        else:
+            sound_choice = random.choice(sound_files)
+            while sound_choice != self.last_sounds.get("category", sound_choice):
+                sound_choice = random.choice(sound_files)
+            self.last_sounds["category"] = sound_choice
+        return os.path.join(sound_library_path, sound_choice)
 
     def miami_sound_machine(self, category: str):
         """
