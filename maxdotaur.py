@@ -81,7 +81,7 @@ usbdevs = [
     [0x04b8, 0x0202, "USB Printer"],
     [0x0d8c, 0x0014, "Audio Interface"],
     [0x10c4, 0xea60, "WLED Controller"],
-    [0x2341, 0x0043, "Arduino Uno"]
+    [0x2341, 0x0042, "Arduino Uno"]
 ]
 
 for vid, pid, name in usbdevs:
