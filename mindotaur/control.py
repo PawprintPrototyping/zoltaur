@@ -13,6 +13,9 @@ from pilmoji import Pilmoji
 import escpos
 import escpos.printer
 
+import sentry_sdk
+sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")
+
 # Arduino Protocol Commands
 CMD_READY = "?R"
 CMD_HAND_GO_HOME = "!HH"
@@ -28,12 +31,13 @@ AMBIENCE_NEUTRAL_FORTUNE= "neutral_fortune"
 AMBIENCE_BAD_FORTUNE= "bad_fortune"
 
 #Segments
-SEG_LEFT = 0
-SEG_BOTTOM = 1
-SEG_RIGHT = 2
-SEG_SCONCES = 3
-SEG_BALL = 4
-SEG_BUTTON = 5
+SEG_BOTTOM = 0
+SEG_LEFT = 1
+SEG_TOP = 2
+SEG_RIGHT = 3
+SEG_BUTTON = 4
+SEG_BALL = 5
+SEG_SCONCES = 6
 
 # USB Printer IDs
 VENDOR_ID = 0x04b8
@@ -170,12 +174,13 @@ class WLEDController:
         # TODO: MAP final segments
         payload = {
             "seg": [
-                {"id": SEG_LEFT, "start": 0,  "stop": 5, "n": "Left"},
-                {"id": SEG_BOTTOM, "start": 5, "stop": 10, "n": "Bottom"},
-                {"id": SEG_RIGHT, "start": 10,  "stop": 15, "n": "Right"},
-                {"id": SEG_SCONCES, "start": 15, "stop": 17, "n": "Sconces"},
-                {"id": SEG_BALL, "start": 17, "stop": 22, "n": "Ball"},
-                {"id": SEG_BUTTON, "start": 22, "stop": 23, "n": "Button"}
+                {"id": SEG_BOTTOM, "start": 0, "stop": 33, "n": "Bottom"},
+                {"id": SEG_LEFT, "start": 33,  "stop": 86, "n": "Left"},
+                {"id": SEG_TOP, "start": 86,  "stop": 119, "n": "Top"},
+                {"id": SEG_RIGHT, "start": 119,  "stop": 172, "n": "Right"},
+                {"id": SEG_BUTTON, "start": 172, "stop": 176, "n": "Button"},
+                {"id": SEG_BALL, "start": 176, "stop": 188, "n": "Ball"},
+                {"id": SEG_SCONCES, "start": 188, "stop": 190, "n": "Sconces"}
             ]
         }
         self.send_json(payload)
@@ -200,8 +205,9 @@ class WLEDController:
             self.send_json({
                 "on": True, "bri": 128,
                 "seg": [
-                    {"id": SEG_LEFT, "fx": 0, "col": [WARM_WHITE]}, # Left
                     {"id": SEG_BOTTOM, "fx": 0, "col": [WARM_WHITE]}, # Bottom
+                    {"id": SEG_LEFT, "fx": 0, "col": [WARM_WHITE]}, # Left
+                    {"id": SEG_TOP, "fx": 0, "col": [WARM_WHITE]}, # Top
                     {"id": SEG_RIGHT, "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Right
                     {"id": SEG_SCONCES,  "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Sconces (Candle)
                     {"id": SEG_BALL,"fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},           # Ball (Breathe)
@@ -213,11 +219,13 @@ class WLEDController:
             self.send_json({
                 "on": True, "bri": 255,
                 "seg": [
-                    {"id": 0, "fx": 411, "sx": 255, "ix": 255, "col": [WHITE, OFF]}, # Ceiling (Lightning)
-                    {"id": 1, "fx": 0, "col": [RED]},        # Bottom (Underlit Red)
-                    {"id": 2, "fx": 0, "col": [DARK_RED]},   # Sconces (Dim Red)
-                    {"id": 3, "fx": 0, "col": [RED]},        # Ball (Red)
-                    {"id": 4, "fx": 0, "col": [RED]}         # Button (Red)
+                    {"id": SEG_BOTTOM, "fx": 0, "col": [RED]}, # Bottom
+                    {"id": SEG_LEFT, "fx": 0, "col": [RED]}, # Left
+                    {"id": SEG_TOP, "fx": 0, "col": [RED]}, # Top
+                    {"id": SEG_RIGHT, "fx": 42, "sx": 128, "ix": 128, "col": [RED]}, # Right
+                    {"id": SEG_SCONCES,  "fx": 42, "sx": 128, "ix": 128, "col": [DARK_RED]}, # Sconces (Candle)
+                    {"id": SEG_BALL,"fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},           # Ball (Breathe)
+                    {"id": SEG_BUTTON, "fx": 0, "col": [RED]}                                # Button (Solid Green)
                 ]   
             })    
         # Add more modes as needed
@@ -352,7 +360,7 @@ class PrinterController:
             bw_canvas = canvas.convert('L').convert('1', dither=Image.Dither.NONE)
             bw_canvas.save("bw_canvas.bmp")
             self.printer.image("bw_canvas.bmp")
-            self.print_text("\n\n\n\n")
+            self.print_text("\n\nhttps://pawprintprototyping.org/\nFurther Confusion 2026\n\n")
             self.cut()
         except:
             print("Failed to initialize USB printer.")
@@ -428,12 +436,12 @@ class AudioController:
 
 if __name__ == "__main__":
     # Simulataur Ports
-    ARDUINO_PORT = 'socket://localhost:20001'
+    #ARDUINO_PORT = 'socket://localhost:20001'
     # WLED_PORT = 'socket://localhost:20002'
     # PRINTER_PORT = 'socket://localhost:20003'
 
     # Hardware ports
-    # ARDUINO_PORT = '/dev/ttyUSB0'
+    ARDUINO_PORT = '/dev/arduino'
     WLED_PORT = '/dev/esp32_wled'
     PRINTER_PORT = f'usb://0x{VENDOR_ID:x}:0x{PRODUCT_ID:x}' # Linux
     #PRINTER_PORT = 'COM17' # Windows
