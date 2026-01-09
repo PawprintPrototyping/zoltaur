@@ -410,6 +410,8 @@ class AudioController:
             sound_choice = sound_files[0]
         else:
             sound_choice = random.choice(sound_files)
+            if not category in self.last_sounds:
+                self.last_sounds[category] = ""
             while sound_choice == self.last_sounds.get(category, sound_choice):
                 sound_choice = random.choice(sound_files)
             self.last_sounds[category] = sound_choice
