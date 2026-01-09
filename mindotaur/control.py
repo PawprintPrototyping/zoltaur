@@ -147,6 +147,7 @@ class WLEDController:
             print(f"Connected to WLED on {self.port}")
             self.ser.setDTR(False)  # Prevent WLED reset on connect
             self.ser.setRTS(False)
+            time.sleep(6) # Wait for WLED to be ready
         except serial.SerialException as e:
             print(f"Failed to connect to WLED: {e}")
 
