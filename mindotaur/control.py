@@ -167,13 +167,13 @@ class WLEDController:
         # TODO: MAP final segments
         payload = {
             "seg": [
-                {"id": SEG_BOTTOM, "start": 0, "stop": 33, "n": "Bottom"},
-                {"id": SEG_LEFT, "start": 33,  "stop": 86, "n": "Left"},
-                {"id": SEG_TOP, "start": 86,  "stop": 119, "n": "Top"},
-                {"id": SEG_RIGHT, "start": 119,  "stop": 172, "n": "Right"},
-                {"id": SEG_BUTTON, "start": 172, "stop": 176, "n": "Button"},
-                {"id": SEG_BALL, "start": 176, "stop": 188, "n": "Ball"},
-                {"id": SEG_SCONCES, "start": 188, "stop": 190, "n": "Sconces"}
+                {"id": SEG_BOTTOM, "start": 0, "stop": 11, "n": "Bottom"},
+                {"id": SEG_LEFT, "start": 11,  "stop": 29, "n": "Left"},
+                {"id": SEG_TOP, "start": 29,  "stop": 40, "n": "Top"},
+                {"id": SEG_RIGHT, "start": 40,  "stop": 58, "n": "Right"},
+                {"id": SEG_BUTTON, "start": 58, "stop": 62, "n": "Button"},
+                {"id": SEG_BALL, "start": 62, "stop": 74, "n": "Ball"},
+                {"id": SEG_SCONCES, "start": 74, "stop": 76, "n": "Sconces"}
             ]
         }
         self.send_json(payload)
@@ -405,9 +405,9 @@ class AudioController:
             sound_choice = sound_files[0]
         else:
             sound_choice = random.choice(sound_files)
-            while sound_choice != self.last_sounds.get("category", sound_choice):
+            while sound_choice != self.last_sounds.get(category, sound_choice):
                 sound_choice = random.choice(sound_files)
-            self.last_sounds["category"] = sound_choice
+            self.last_sounds[category] = sound_choice
         return os.path.join(sound_library_path, sound_choice)
 
     def miami_sound_machine(self, category: str):
