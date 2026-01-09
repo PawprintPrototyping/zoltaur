@@ -23,13 +23,10 @@ SEG_BUTTON = 5
 
 # Arduino Protocol Commands
 CMD_READY = "?R"
-CMD_HOME_STATUS = "?H"
-CMD_GO_HOME = "!H"
-CMD_STOP = "!S"
-CMD_MOVING_STATUS = "?M"
-CMD_MOVE = "!M"
-CMD_GET_POS = "?M"
-CMD_BUTTON_STATUS = "?B"
+CMD_HAND_GO_HOME = "!HH"
+CMD_HAND_WAVE = "!HW"
+CMD_MOUTH_GO_HOME = "!MH"
+CMD_MOUTH_TALK = "!MW"
 
 class Simulataur:
     def __init__(self):
@@ -383,45 +380,20 @@ class Simulataur:
         
         if cmd == CMD_READY:
             return "<R1>"
-        elif cmd == CMD_HOME_STATUS:
-            return "<H1>" if self.is_home else "<H0>"
-        elif cmd == CMD_GO_HOME:
-            self.motor_mouth_target = 0
+        elif cmd == CMD_HAND_GO_HOME:
             self.motor_arm_target = 0
-            self.log("CMD: Go Home")
-            return "<H.>"
-        elif cmd == CMD_STOP:
-            self.motor_mouth_target = self.motor_mouth_pos
-            self.motor_arm_target = self.motor_arm_pos
-            self.log("CMD: Stop")
-            return "<S!>"
-        elif cmd == CMD_MOVING_STATUS:
-            return "<M1>" if self.is_moving else "<M0>"
-        elif cmd.startswith(CMD_MOVE):
-            # Move Command <!MNXXX>
-            try:
-                motor = int(cmd[len(CMD_MOVE)])
-                val = int(cmd[len(CMD_MOVE)+1:], 16)
-                if motor == 1:
-                    self.motor_mouth_target = val
-                elif motor == 2:
-                    self.motor_arm_target = val
-                self.log(f"CMD: Move M{motor} -> {val}")
-                return "<M.>"
-            except:
-                pass
-        elif cmd.startswith(CMD_GET_POS):
-            # Get Position <?MN>
-            try:
-                motor = int(cmd[len(CMD_GET_POS)])
-                val = self.motor_mouth_pos if motor == 1 else self.motor_arm_pos
-                return f"<M{val:04X}>"
-            except:
-                pass
-        elif cmd == CMD_BUTTON_STATUS:
-            resp = f"<B{self.button_pattern}>"
-            self.button_pattern = 0
-            return resp
+            self.log("CMD: Hand Go Home")
+            return CMD_HAND_GO_HOME
+        elif cmd == CMD_MOUTH_GO_HOME:
+            self.motor_mouth_target = 0
+            self.log("CMD: Mouth Go Home")
+            return CMD_MOUTH_GO_HOME
+        elif cmd == CMD_HAND_WAVE:
+            self.log("CMD: Hand Wave")
+            return CMD_HAND_WAVE
+        elif cmd == CMD_MOUTH_TALK:
+            self.log("CMD: Mouth Talk")
+            return CMD_MOUTH_TALK
         return None
 
     def process_wled_json(self, json_str):
