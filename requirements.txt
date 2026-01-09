@@ -60,3 +60,4 @@ viivakoodi==0.8.0
 watchdog==6.0.0
 # See https://github.com/jay3332/pilmoji/issues/42#issuecomment-3640503499 for why (lol)
 git+https://github.com/jay3332/pilmoji@2.0
+sentry-sdk==2.49.0

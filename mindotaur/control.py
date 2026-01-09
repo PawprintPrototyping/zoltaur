@@ -13,6 +13,9 @@ from pilmoji import Pilmoji
 import escpos
 import escpos.printer
 
+import sentry_sdk
+sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")
+
 # Arduino Protocol Commands
 CMD_READY = "?R"
 CMD_HOME_STATUS = "?H"

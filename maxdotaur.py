@@ -5,6 +5,9 @@ import streamlit as st
 import usb.core
 import psutil
 
+import sentry_sdk
+sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")
+
 def reset_wled():
     # this sets RTS high then low to reset the WLED controller
     import serial
