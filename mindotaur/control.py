@@ -18,15 +18,11 @@ sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprot
 
 # Arduino Protocol Commands
 CMD_READY = "?R"
-CMD_HOME_STATUS = "?H"
-CMD_GO_HOME = "!H"
-CMD_STOP = "!S"
-CMD_MOVING_STATUS = "?M"
-CMD_PATTERN = "P"
-PATTERN_WAVE = 1
-CMD_MOVE = "!M"
-CMD_GET_POS = "?M"
-CMD_BUTTON_STATUS = "?B"
+CMD_HAND_GO_HOME = "!HH"
+CMD_HAND_WAVE = "!HW"
+CMD_MOUTH_GO_HOME = "!MH"
+CMD_MOUTH_TALK = "!MW"
+
 
 # Ambiences
 AMBIENCE_ATTRACT = "attract"
@@ -112,86 +108,35 @@ class ArduinoController:
             return None
 
     def is_ready(self) -> bool:
-        """Checks if device is ready. Command: <?R> -> <RX>"""
+        """Checks if device is ready. Command: ?R -> ?R X"""
         self._send_command(CMD_READY)
         resp = self._read_response()
-        return resp == "R1"
+        return resp == CMD_READY + " 1"
 
-    def is_home(self) -> bool:
-        """Checks if device is at home. Command: <?H> -> <HX>"""
-        self._send_command(CMD_HOME_STATUS)
+
+    def hand_go_home(self) -> bool:
+        """Sends hand to home. Command: !HH -> !HH"""
+        self._send_command(CMD_HAND_GO_HOME)
         resp = self._read_response()
-        return resp == "H1"
-
-    def go_home(self) -> bool:
-        """Sends device to home. Command: <!H> -> <H.>"""
-        self._send_command(CMD_GO_HOME)
+        return resp == CMD_HAND_GO_HOME
+    
+    def hand_wave(self) -> bool:
+        """Starts hand waving. Command: !HW -> !HW"""
+        self._send_command(CMD_HAND_WAVE)
         resp = self._read_response()
-        return resp == "H."
-
-    def stop(self) -> bool:
-        """Stops operation. Command: <!S> -> <S!>"""
-        self._send_command(CMD_STOP)
+        return resp == CMD_HAND_WAVE
+    
+    def mouth_go_home(self) -> bool:
+        """Sends mouth to home. Command: !MH -> !MH"""
+        self._send_command(CMD_MOUTH_GO_HOME)
         resp = self._read_response()
-        return resp == "S!"
-
-    def start_pattern(self, pattern_id: int) -> bool:
-        """Starts pattern X. Command: <PX> -> <PX>"""
-        # pattern_id is uint8 (0-255), formatted as 2 hex chars
-        cmd = f"{CMD_PATTERN}{pattern_id:02X}"
-        self._send_command(cmd)
+        return resp == CMD_HAND_GO_HOME
+    
+    def mouth_talk(self) -> bool:
+        """Start mouth talking. Command: !MH -> !MH"""
+        self._send_command(CMD_MOUTH_TALK)
         resp = self._read_response()
-        return resp == cmd
-
-    def is_moving(self) -> bool:
-        """Checks if device is moving. Command: <?M> -> <MX>"""
-        self._send_command(CMD_MOVING_STATUS)
-        resp = self._read_response()
-        return resp == "M1"
-
-    def move_to_position(self, motor_num: int, decidegrees: int) -> bool:
-        """
-        Move motor N to angle (0-3600 decidegrees).
-        Command: <!MNXXX> where XXX is 2 bytes hex.
-        """
-        decidegrees = max(0, min(3600, decidegrees))
-        # Format: !M + MotorNum + 4-char Hex (16-bit)
-        cmd = f"{CMD_MOVE}{motor_num}{decidegrees:04X}"
-        self._send_command(cmd)
-        resp = self._read_response()
-        return resp == "M."
-
-    def get_motor_position(self, motor_num: int) -> int:
-        """
-        Get position of motor N.
-        Command: <?MN> -> <MXXX>
-        """
-        cmd = f"{CMD_GET_POS}{motor_num}"
-        self._send_command(cmd)
-        resp = self._read_response()
-        
-        if resp and resp.startswith('M') and len(resp) > 1:
-            try:
-                # Parse hex data after 'M'
-                return int(resp[1:], 16)
-            except ValueError:
-                pass
-        return -1
-
-    @deprecated("Button is currently handled by RPi GPIO.")
-    def get_button_pattern(self) -> int:
-        """
-        Note:
-            Deprecated.  Button is currently handled by RPi GPIO.
-
-        Check for button pattern events.
-        Command: <?B> -> <BX> where X is the pattern ID.
-        """
-        self._send_command(CMD_BUTTON_STATUS)
-        resp = self._read_response()
-        if resp and resp.startswith("B"):
-            return int(resp[1:])
-        return 0
+        return resp == CMD_MOUTH_TALK
 
 class WLEDController:
     """
@@ -514,7 +459,8 @@ if __name__ == "__main__":
         print("Arduino is ready.")
 
         # Initial State
-        arduino.go_home()
+        arduino.hand_go_home()
+        arduino.mouth_go_home()
         wled.setup_segments()
         ambience.set_ambience(AMBIENCE_ATTRACT)
         audio = AudioController()
@@ -543,7 +489,7 @@ if __name__ == "__main__":
 
                 # b) wave arm over crystal ball
                 print(">> Waving Arm...")
-                arduino.start_pattern(PATTERN_WAVE)
+                arduino.hand_wave()
 
                 # c) create ambience for music + lights
                 print(">> Setting Ambience...")
@@ -556,7 +502,7 @@ if __name__ == "__main__":
 
                 # e) move back to idle mode
                 print(">> Returning to Idle...")
-                arduino.go_home()
+                arduino.hand_go_home()
                 ambience.set_ambience(AMBIENCE_ATTRACT)
 
                 pattern = 0
