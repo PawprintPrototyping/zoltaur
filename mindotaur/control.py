@@ -145,6 +145,8 @@ class WLEDController:
         try:
             self.ser = serial.serial_for_url(self.port, self.baudrate, timeout=1.0)
             print(f"Connected to WLED on {self.port}")
+            self.ser.setDTR(False)  # Prevent WLED reset on connect
+            self.ser.setRTS(False)
         except serial.SerialException as e:
             print(f"Failed to connect to WLED: {e}")
 
