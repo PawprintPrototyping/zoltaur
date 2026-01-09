@@ -5,6 +5,18 @@ import streamlit as st
 import usb.core
 import psutil
 
+def reset_wled():
+    # this sets RTS high then low to reset the WLED controller
+    import serial
+    try:
+        ser = serial.Serial('/dev/esp32_wled')  # adjust as necessary
+        ser.setRTS(True)
+        time.sleep(1.0)
+        ser.setRTS(False)
+        ser.close()
+    except serial.SerialException:
+        st.error("Could not open serial port to reset WLED controller.")
+
 def startup_control():
     # this runs control.py in mindotaur
     subprocess.Popen(['python3', 'mindotaur/control.py'])
@@ -66,7 +78,7 @@ usbdevs = [
     [0x04b8, 0x0202, "USB Printer"],
     [0x0d8c, 0x0014, "Audio Interface"],
     [0x10c4, 0xea60, "WLED Controller"],
-    # add arduino here
+    [0x2341, 0x0043, "Arduino Uno"]
 ]
 
 for vid, pid, name in usbdevs:
@@ -75,6 +87,8 @@ for vid, pid, name in usbdevs:
         st.success(f"{name}: Connected! {get_usb_details(device)}")
     else:
         st.error(f"{name}: Not Connected")
+
+st.button("Reset WLED Controller", on_click=reset_wled) 
 
 # See how many fortunes there are in the CSV file
 import os

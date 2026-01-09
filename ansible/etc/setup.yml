@@ -39,5 +39,13 @@
       group: "root"
       mode: "644"
 
+  - name: Make arduino rules
+    ansible.builtin.template:
+      src: "etc/udev/rules.d/99-arduino.rules"
+      dest: "/etc/udev/rules.d/99-arduino.rules"
+      owner: "root"
+      group: "root"
+      mode: "644"
+
   - name: update udev rules
     ansible.builtin.command: udevadm trigger
