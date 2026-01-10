@@ -14,13 +14,13 @@ freetype-py==2.5.1
 future==1.0.0
 gitdb==4.0.12
 GitPython==3.1.46
-gpiozero==2.0.1
+gpiozero==2.0.1; sys.platform == "linux"
 idna==3.11
 importlib_resources==6.5.2
 Jinja2==3.1.6
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
-lgpio==0.2.2.0
+lgpio==0.2.2.0; sys.platform == "linux"
 MarkupSafe==3.0.3
 narwhals==2.15.0
 numpy==2.4.0
@@ -44,7 +44,7 @@ readchar==4.2.1
 referencing==0.37.0
 requests==2.32.5
 rpds-py==0.30.0
-rpi-lgpio==0.6
+rpi-lgpio==0.6; sys.platform == "linux"
 setuptools==80.9.0
 six==1.17.0
 smmap==5.0.2
