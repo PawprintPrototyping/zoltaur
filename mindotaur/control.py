@@ -145,9 +145,12 @@ class WLEDController:
         try:
             self.ser = serial.serial_for_url(self.port, self.baudrate, timeout=1.0)
             print(f"Connected to WLED on {self.port}")
-            self.ser.setDTR(False)  # Prevent WLED reset on connect
-            self.ser.setRTS(False)
-            time.sleep(6) # Wait for WLED to be ready
+            # FIXME: this does work, but it might be a coincidence because I haven't dug into how our esp32 board is wired
+            if hasattr(self.ser, "setDTR"):
+                self.ser.setDTR(False)  # Prevent WLED reset on connect # type: ignore
+            if hasattr(self.ser, "setRTS"):
+                self.ser.setRTS(False)  # type: ignore
+                time.sleep(6) # Wait for WLED to be ready
         except serial.SerialException as e:
             print(f"Failed to connect to WLED: {e}")
 
@@ -478,7 +481,7 @@ if __name__ == "__main__":
                 print(">> Playing Attraction Sound...")
                 audio.miami_sound_machine('attractions')
 
-            if button.is_pressed:
+            if button.is_active:
                 pattern = button_pattern = 1
 
             if pattern > 0:
