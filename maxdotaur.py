@@ -4,12 +4,25 @@ import subprocess
 import streamlit as st
 import usb.core
 import psutil
+import requests
 
 import sentry_sdk
 sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")
 
+def sync_fortunes():
+    # download url without the api and save it as "Zoltaur Content - Fortunes.csv"
+    # https://docs.google.com/spreadsheets/d/1RKZ2DiraWJRNGdbQQWyh1Wfb_7i5DOR7HRSeDCfzJOo/export?format=csv
+    url = "https://docs.google.com/spreadsheets/d/1RKZ2DiraWJRNGdbQQWyh1Wfb_7i5DOR7HRSeDCfzJOo/export?format=csv"
+    response = requests.get(url)
+    if response.status_code == 200:
+        with open("Zoltaur Content - Fortunes.csv", "wb") as file:
+            file.write(response.content)
+        st.success("Fortunes CSV file downloaded successfully.")
+    else:
+        st.error("Failed to download fortunes CSV file.")
+
 def reset_wled():
-    # this sets RTS high then low to reset the WLED controller
+    """Set RTS high then low to reset the WLED controller"""
     import serial
     try:
         ser = serial.Serial('/dev/esp32_wled')  # adjust as necessary
@@ -134,6 +147,8 @@ if 'fortunes' in st.session_state and st.session_state.fortunes:
 
     df = pd.DataFrame(st.session_state.fortunes, columns=st.session_state.fortune_column_names)
     st.dataframe(df)
+
+st.button("Sync Fortunes from Google Sheets", on_click=sync_fortunes)
 
 st.info(f"Random fortune example: {random_fortune[0] if random_fortune else 'No fortunes available.'}")
 time.sleep(5)
