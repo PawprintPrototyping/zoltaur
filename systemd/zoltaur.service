@@ -1,0 +1,14 @@
+[Unit]
+Description=Startup Zoltaur
+After=network.target
+
+[Service]
+Type=exec
+# Wait 10 seconds before starting the service
+TimeoutStartSec=10
+ExecStart=script /dev/null -c "/usr/bin/screen -L -Logfile $HOME/zoltaur/zoltaur.log -D -m -S zoltaur /bin/bash $HOME/zoltaur/startup.sh"
+ExecStop=script /dev/null -c "/usr/bin/screen -S session_name -X quit"
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
