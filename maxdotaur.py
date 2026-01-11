@@ -5,6 +5,9 @@ import subprocess
 import streamlit as st
 import usb.core
 import sentry_sdk
+
+from mindotaur.printer_controller import PrinterController
+
 sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")
 
 def sync_fortunes():
@@ -24,9 +27,9 @@ def reset_wled():
     import serial
     try:
         ser = serial.Serial('/dev/esp32_wled')  # adjust as necessary
-        ser.setRTS(True)
+        ser.setRTS(True) # type: ignore
         time.sleep(1.0)
-        ser.setRTS(False)
+        ser.setRTS(False) # type: ignore
         ser.close()
     except serial.SerialException:
         st.error("Could not open serial port to reset WLED controller.")
@@ -43,11 +46,11 @@ def get_usb_details(device: usb.core.Device) -> str:
         return "Device not found."
     
     details = []
-    details.append(f"Vendor ID: {hex(device.idVendor)}")
-    details.append(f"Product ID: {hex(device.idProduct)}")
+    details.append(f"Vendor ID: {hex(device.idVendor)}") # type: ignore
+    details.append(f"Product ID: {hex(device.idProduct)}") # type: ignore
     details.append(f"Bus: {device.bus}")
     details.append(f"Address: {device.address}")
-    details.append(f"Port Numbers: {device.port_numbers}")
+    details.append(f"Port Numbers: {device.port_numbers}") # type: ignore
     details.append(f"Speed: {device.speed}")
     
     return "\n".join(details)   
@@ -81,7 +84,7 @@ usbdevs = [
 for vid, pid, name in usbdevs:
     device = usb.core.find(idVendor=vid, idProduct=pid)
     if device:
-        st.success(f"{name}: Connected! {get_usb_details(device)}")
+        st.success(f"{name}: Connected! {get_usb_details(device)}") # type: ignore
     else:
         st.error(f"{name}: Not Connected")
 
@@ -130,6 +133,9 @@ if 'fortunes' in st.session_state and st.session_state.fortunes:
     st.dataframe(df)
 
 st.button("Sync Fortunes from Google Sheets", on_click=sync_fortunes)
+
+printer = PrinterController(port="/dev/esp32_wled")
+st.button("Print random fortune", on_click=printer.print_fortune)
 
 st.info(f"Random fortune example: {random_fortune[0] if random_fortune else 'No fortunes available.'}")
 time.sleep(5)
