@@ -5,22 +5,13 @@ import gpiozero
 import os
 import subprocess
 import random
-import csv
 from typing import Optional, Dict, Any
-from PIL import Image, ImageFont, ImageDraw
-from pilmoji import Pilmoji
-import escpos
-import escpos.printer
 
 import sentry_sdk
 sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")
 
-# Arduino Protocol Commands
-CMD_READY = "?R"
-CMD_HAND_GO_HOME = "!HH"
-CMD_HAND_WAVE = "!HW"
-CMD_MOUTH_GO_HOME = "!MH"
-CMD_MOUTH_TALK = "!MW"
+from arduino_controller import ArduinoController
+from printer_controller import PrinterController
 
 
 # Ambiences
@@ -41,95 +32,6 @@ SEG_SCONCES = 6
 # USB Printer IDs
 VENDOR_ID = 0x04b8
 PRODUCT_ID = 0x0202
-
-class ArduinoController:
-    """
-    Controller for the Arduino device using a custom serial protocol.
-    Protocol format: Command[Data]\n
-    Data is typically Hex encoded.
-    """
-    def __init__(self, port: str, baudrate: int = 115200, timeout: float = 1.0):
-        self.port = port
-        self.baudrate = baudrate
-        self.timeout = timeout
-        self.ser: Optional[serial.Serial] = None
-        self.connect()
-
-    def connect(self):
-        """Opens the serial connection."""
-        try:
-            self.ser = serial.serial_for_url(self.port, self.baudrate, timeout=self.timeout)
-            # Allow time for Arduino to reset upon connection
-            time.sleep(2)
-            self.ser.reset_input_buffer()
-            self.ser.reset_output_buffer()
-            print(f"Connected to Arduino on {self.port}")
-        except serial.SerialException as e:
-            print(f"Failed to connect to Arduino: {e}")
-
-    def close(self):
-        """Closes the serial connection."""
-        if self.ser and self.ser.is_open:
-            self.ser.close()
-
-    def _send_command(self, cmd_body: str) -> None:
-        if not self.ser or not self.ser.is_open:
-            print("Error: Serial port not open")
-            return
-        
-        full_cmd = f"{cmd_body}\n"
-        try:
-            self.ser.write(full_cmd.encode('ascii'))
-            self.ser.flush()
-        except serial.SerialException as e:
-            print(f"Error sending command: {e}")
-
-    def _read_response(self) -> Optional[str]:
-        """Reads from serial, then strips delimiters."""
-        if not self.ser or not self.ser.is_open:
-            return None
-
-        try:
-            response = self.ser.readline()
-            if not response:
-                return None
-            
-            response_str = response.decode('ascii', errors='ignore').strip()
-            return response_str
-            
-        except serial.SerialException as e:
-            print(f"Error reading response: {e}")
-            return None
-
-    def is_ready(self) -> bool:
-        """Checks if device is ready. Command: ?R -> ?R X"""
-        self._send_command(CMD_READY)
-        resp = self._read_response()
-        return resp == CMD_READY  + " 1"
-
-    def hand_go_home(self) -> bool:
-        """Sends hand to home. Command: !HH -> !HH"""
-        self._send_command(CMD_HAND_GO_HOME)
-        resp = self._read_response()
-        return resp == CMD_HAND_GO_HOME
-    
-    def hand_wave(self) -> bool:
-        """Starts hand waving. Command: !HW -> !HW"""
-        self._send_command(CMD_HAND_WAVE)
-        resp = self._read_response()
-        return resp == CMD_HAND_WAVE
-    
-    def mouth_go_home(self) -> bool:
-        """Sends mouth to home. Command: !MH -> !MH"""
-        self._send_command(CMD_MOUTH_GO_HOME)
-        resp = self._read_response()
-        return resp == CMD_HAND_GO_HOME
-    
-    def mouth_talk(self) -> bool:
-        """Start mouth talking. Command: !MH -> !MH"""
-        self._send_command(CMD_MOUTH_TALK)
-        resp = self._read_response()
-        return resp == CMD_MOUTH_TALK
 
 class WLEDController:
     """
@@ -228,146 +130,6 @@ class WLEDController:
                 ]   
             })    
         # Add more modes as needed
-
-class PrinterController:
-    """
-    Controller for Thermal Printer via ESC/POS commands.
-    """
-
-    MAX_WIDTH = 576 # Pixel width limit
-    FONT_SIZE = 48
-
-    def __init__(self, port: str, baudrate: int = 9600):
-        self.port = port
-        self.baudrate = baudrate
-        self.printer = None
-        self.connect()
-
-    def connect(self):
-        try:
-            if self.port.startswith("socket://"):
-                from escpos.printer import Network
-                # Parse socket://host:port
-                parts = self.port.replace("socket://", "").split(":")
-                self.printer = Network(host=parts[0], port=int(parts[1]), profile="TM-L90")
-            elif self.port.startswith("usb://"):
-                from escpos.printer import Usb
-                # Parse usb://vendor:product
-                parts = self.port.replace("usb://", "").split(":")
-                self.printer = Usb(int(parts[0], 16), int(parts[1], 16), profile="TM-L90")
-            else:
-                from escpos.printer import Serial
-                # DTR/RTS are often needed for printers to ensure buffer doesn't overflow
-                self.printer = Serial(devfile=self.port, baudrate=self.baudrate, 
-                                      dsrdtr=True, rtscts=True, timeout=1.0, profile="TM-L90")
-            print(f"Connected to Printer on {self.port}")
-        except Exception as e:
-            print(f"Failed to connect to Printer: {e}")
-
-    def close(self):
-        if self.printer:
-            self.printer.close()
-
-    def print_text(self, text: str):
-        if self.printer:
-            self.printer.text(text)
-
-    def print_line(self, text: str):
-        if self.printer:
-            self.printer.text(text + "\n")
-
-    def cut(self):
-        """Cuts the paper."""
-        if self.printer:
-            self.printer.cut()
-
-    def print_graphic(self, image):
-        """
-        Converts a PIL Image to ESC/POS raster format and prints it.
-        """
-        if not self.printer:
-            return
-
-        max_width = self.MAX_WIDTH
-        if image.width > max_width:
-            ratio = max_width / image.width
-            new_height = int(image.height * ratio)
-            image = image.resize((max_width, new_height), Image.Resampling.LANCZOS)
-
-        self.printer.image(image, impl='bitImageRaster')
-
-    def get_wrapped_text(self, text: str, font: ImageFont.FreeTypeFont, max_pixel_width: int) -> list[str]:
-        """Wrap text to fit within a specified pixel width when rendered with the given font."""
-        words = text.split(' ')
-        lines = []
-        current_line = []
-
-        for word in words:
-            # Measure line width if this word is added
-            test_line = ' '.join(current_line + [word])
-            # Use a temporary image to measure text size
-            bbox = ImageDraw.Draw(Image.new('1', (1, 1))).textbbox((0, 0), test_line, font=font)
-            line_width = bbox[2] - bbox[0]
-
-            if line_width <= max_pixel_width:
-                current_line.append(word)
-            else:
-                lines.append(' '.join(current_line))
-                current_line = [word]
-        
-        lines.append(' '.join(current_line))
-        return lines
-
-    def print_fortune(self):
-        """
-        Prints a random fortune from the CSV file and then cuts the fortune.
-        """
-
-        try:
-            self.printer = escpos.printer.Usb(VENDOR_ID, PRODUCT_ID, profile="TM-L90")
-            self.printer.open()
-            # sanity check
-            if self.printer.profile.profile_data['media']['width']['pixels'] != self.MAX_WIDTH:
-                print("Warning: Printer max width does not match expected width.")
-            print("USB printer initialized successfully.")
-            self.printer.set(align="center", double_height=True, double_width=True, bold=True, underline=True)
-            self.print_line("Your Fortune Is\n")
-
-            self.printer.image("laurels-small.png")
-            # read in the fortunes
-            fortunes = []
-            with open("Zoltaur Content - Fortunes.csv", "r") as file:
-                csv_reader = csv.reader(file)
-                csv_reader.__next__()  # Skip header row
-                for row in csv_reader:
-                    fortunes.append(row[0])
-            fortune = random.choice(fortunes)
-            self.printer.set(normal_textsize=True, bold=False, underline=False)
-            font = ImageFont.truetype('Roboto-VariableFont_wdth,wght.ttf', self.FONT_SIZE)
-            wrapped_lines = self.get_wrapped_text(fortune, font, self.MAX_WIDTH)
-
-            # create a canvas and pad it (value determined by testing)
-            line_height = self.FONT_SIZE + 10
-            canvas_height = len(wrapped_lines) * line_height
-            canvas = Image.new('RGBA', (self.MAX_WIDTH, canvas_height), (255, 255, 255, 255))
-
-            with Pilmoji(canvas) as pilmoji:
-                for i, line in enumerate(wrapped_lines):
-                    pilmoji.text((0, i * line_height), line, fill=(0, 0, 0), font=font)
-
-            # convert to black and white, then print it
-            bw_canvas = canvas.convert('L').convert('1', dither=Image.Dither.NONE)
-            bw_canvas.save("bw_canvas.bmp")
-            self.printer.image("bw_canvas.bmp")
-            self.printer.image("laurels-small.png")
-
-            self.printer.image("zoltaur-small.jpg")
-
-            self.print_text("\n\nhttps://pawprintprototyping.org/\nFurther Confusion 2026\n\n")
-            self.cut()
-            self.printer.close()
-        except Exception as e:
-            print(f"Failed to initialize USB printer: {e}")
 
 class AmbienceController:
     """
