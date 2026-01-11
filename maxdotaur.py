@@ -134,8 +134,17 @@ if 'fortunes' in st.session_state and st.session_state.fortunes:
 
 st.button("Sync Fortunes from Google Sheets", on_click=sync_fortunes)
 
-printer = PrinterController(port="/dev/esp32_wled")
+printer = PrinterController(port="usb://0x04b8:0x0202")
 st.button("Print random fortune", on_click=printer.print_fortune)
+ti = st.text_input("Enter text to print:", value=None, key="print_text_input")
+if st.session_state.print_text_input:
+    printer.print_emoji_text(st.session_state.print_text_input)
+    st.success("Text sent to printer.")
+    printer.cut()
+
+st.image("bw_canvas.bmp", caption="Last printed image preview")
+
+printer.close()
 
 st.info(f"Random fortune example: {random_fortune[0] if random_fortune else 'No fortunes available.'}")
 time.sleep(5)
