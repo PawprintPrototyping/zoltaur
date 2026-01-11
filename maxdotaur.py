@@ -1,11 +1,9 @@
 import time
 import random
+import requests
 import subprocess
 import streamlit as st
 import usb.core
-import psutil
-import requests
-
 import sentry_sdk
 sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")
 
@@ -34,19 +32,11 @@ def reset_wled():
         st.error("Could not open serial port to reset WLED controller.")
 
 def startup_control():
-    # this runs control.py in mindotaur
-    subprocess.Popen(['python3', 'mindotaur/control.py'])
-    time.sleep(2)  # give it a moment to start
+# run systemctl to start the control process
+    subprocess.run(["systemctl", "--user", "start", "control.service"])
 
 def shutdown_control():
-    # this stops control.py in mindotaur
-    for proc in psutil.process_iter(['name', 'cmdline']):
-        if proc.info['name'] == 'python3' or proc.info['name'] == 'python':
-            cmdline = proc.info['cmdline']
-            if len(cmdline) > 1 and 'mindotaur/control.py' in cmdline[1]:
-                proc.terminate()
-                proc.wait()
-                break
+    subprocess.run(["systemctl", "--user", "stop", "control.service"])
 
 def get_usb_details(device: usb.core.Device) -> str:
     if device is None:
@@ -73,16 +63,7 @@ elif temp_degC > 80:
     st.warning("Warning: System temperature is high, CPU will be throttled")
 
 # see if the control process is running
-process_running = False
-try:
-    for proc in psutil.process_iter(['name']):
-        if proc.info['name'] == 'python3' or proc.info['name'] == 'python':
-            cmdline = proc.cmdline()
-            if len(cmdline) > 1 and 'mindotaur/control.py' in cmdline[1]:
-                process_running = True
-                break
-except ImportError:
-    st.warning("psutil module not installed; cannot check process status.")
+process_running = subprocess.run(["systemctl", "--user", "is-active", "--quiet", "control.service"]).returncode == 0
 if process_running:
     st.success("Zoltaur Control Process is running.")
     st.button("Stop Control Process", on_click=shutdown_control)
