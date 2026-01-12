@@ -217,6 +217,7 @@ if __name__ == "__main__":
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)
     printer = PrinterController(PRINTER_PORT)
+    sound = SoundController()
     ambience = AmbienceController(arduino, wled, printer)
     button = gpiozero.Button(4, bounce_time=0.02)
 
@@ -251,9 +252,13 @@ if __name__ == "__main__":
 
                 # a) play a sound
                 print(">> Playing Sound...")
+<<<<<<< Updated upstream
                 # Play an announcement and then prelude
                 audio.miami_sound_machine('announcements')
                 audio.miami_sound_machine('preludes')
+=======
+                sound.play("zoltaur_speaks.wav")
+>>>>>>> Stashed changes
 
                 # b) wave arm over crystal ball
                 print(">> Waving Arm...")
