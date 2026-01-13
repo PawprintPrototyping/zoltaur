@@ -2,20 +2,26 @@
 
 - name: Configure Zoltaur
   hosts: zoltaur
-  gather_facts: true
-
-  
+  gather_facts: true  
 
   tasks:
   - name: Install packages
     become: true
     ansible.builtin.apt:
-      name: sox
-      state: present
-      name: libusb
+      name: 
+        - sox
+        - libusb-1.0-0
+        - git
+        - screen
       state: present
 
+  - name: Install direnv
+    import_tasks: "tasks/direnv.yml"
+    vars:
+      user: "zoltaur"
+
   - name: Make USB sound card the default
+    become: true
     ansible.builtin.template:
       src: "etc/asound.conf"
       dest: "/etc/asound.conf"
@@ -23,7 +29,35 @@
       group: "root"
       mode: "644"
 
+  - name: Install systemd user unit files
+    ansible.builtin.copy:
+      src: "systemd/user/"
+      dest: "/home/zoltaur/.config/systemd/user/"
+      owner: "zoltaur"
+      group: "zoltaur"
+      mode: "644"
+  
+  - name: Systemd daemon-reload
+    ansible.builtin.systemd_service:
+      daemon_reload: true
+      scope: "user"
+
+  - name: Systemd enable control on startup
+    ansible.builtin.systemd_service:
+      scope: "user"
+      name: "control.service"
+      state: started
+      enabled: true
+  
+  - name: Systemd enable zoltaur on startup
+    ansible.builtin.systemd_service:
+      scope: "user"
+      name: "zoltaur.service"
+      state: started
+      enabled: true
+
   - name: Make esp32 WLED rules
+    become: true
     ansible.builtin.template:
       src: "etc/udev/rules.d/99-esp32.rules"
       dest: "/etc/udev/rules.d/99-esp32.rules"
@@ -32,6 +66,7 @@
       mode: "644"
 
   - name: Make thermal printer rules
+    become: true
     ansible.builtin.template:
       src: "etc/udev/rules.d/99-thermal-printer.rules"
       dest: "/etc/udev/rules.d/99-thermal-printer.rules"
@@ -40,6 +75,7 @@
       mode: "644"
 
   - name: Make arduino rules
+    become: true
     ansible.builtin.template:
       src: "etc/udev/rules.d/99-arduino.rules"
       dest: "/etc/udev/rules.d/99-arduino.rules"
@@ -48,4 +84,5 @@
       mode: "644"
 
   - name: update udev rules
+    become: true
     ansible.builtin.command: udevadm trigger

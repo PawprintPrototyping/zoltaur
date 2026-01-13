@@ -1,0 +1,5 @@
+zoltaur:
+  hosts:
+    zoltaur.iot.knot.space:
+      ansible_host: zoltaur.iot.pawprint.space
+      ansible_user: "zoltaur"
