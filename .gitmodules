@@ -1,0 +1,3 @@
+[submodule "ArduMotion"]
+	path = ArduMotion
+	url = https://github.com/UlixesViridans/ZolTaur.git
