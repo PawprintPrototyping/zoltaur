@@ -3,9 +3,13 @@
 
 [Service]
 Type=simple
-WorkingDirectory=%h/zoltaur
-ExecStart=/bin/bash -c "source $HOME/zoltaur/zoltaur/bin/activate && python3 mindotaur/control.py"
+WorkingDirectory=/home/zoltaur/zoltaur
+ExecStart=/bin/bash -c "source $HOME/zoltaur/.venv/bin/activate && python3 mindotaur/control.py"
 ExecStop=/bin/bash -c "pkill -f control.py"
+# This should work, I'm not sure why it doesn't???
+#ExecStart="/home/zoltaur/zoltaur/.venv/bin/python /home/zoltaur/zoltaur/mindotaur/control.py"
+# Did some debugging with this, matches the working thing so idk what the issue is.
+#ExecStart=/bin/bash -c '/home/zoltaur/zoltaur/.venv/bin/python -m site | tee /tmp/site.txt'
 Restart=always
 
 [Install]
