@@ -252,13 +252,9 @@ if __name__ == "__main__":
 
                 # a) play a sound
                 print(">> Playing Sound...")
-<<<<<<< Updated upstream
                 # Play an announcement and then prelude
                 audio.miami_sound_machine('announcements')
                 audio.miami_sound_machine('preludes')
-=======
-                sound.play("zoltaur_speaks.wav")
->>>>>>> Stashed changes
 
                 # b) wave arm over crystal ball
                 print(">> Waving Arm...")
