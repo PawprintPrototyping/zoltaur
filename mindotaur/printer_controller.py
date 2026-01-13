@@ -1,5 +1,9 @@
 import csv
+import hashlib
+import os
 import random
+from typing import Any
+
 from escpos.printer import Network, Usb, Serial
 from PIL import Image, ImageFont, ImageDraw
 from pilmoji import Pilmoji
@@ -10,7 +14,7 @@ from io import BytesIO
 VENDOR_ID = 0x04b8
 PRODUCT_ID = 0x0202
 
-class PrinterController:
+class PrinterController(object):
     """
     Controller for Thermal Printer via ESC/POS commands.
     """
@@ -158,20 +162,33 @@ class PrinterController:
             with Image.open("bw_canvas.bmp") as img:
                 self.print_graphic(img)
 
-    def contains_url(self, text: str) -> bool:
+    @staticmethod
+    def contains_url(text: str) -> bool:
         url_indicators = ['http://', 'https://', 'www.']
         return any(indicator in text for indicator in url_indicators)
 
-    def extract_urls(self, text: str) -> list[str]:
+    @staticmethod
+    def extract_urls(text: str) -> list[str]:
         words = text.split()
-        urls = [word for word in words if self.contains_url(word)]
+        urls = [word for word in words if PrinterController.contains_url(word)]
         return urls
 
-    def is_image_url(self, url: str) -> bool:
+    @staticmethod
+    def is_image_url(url: str) -> bool:
         image_extensions = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp']
         return any(url.lower().endswith(ext) for ext in image_extensions)
 
-    def print_fortune(self):
+    @staticmethod
+    def get_cached_image(url: str):
+        md5_hash = hashlib.md5(url).hexdigest()
+        try:
+            with open(os.path.join("cache", md5_hash)) as f:
+                image = f.read()
+            return image
+        except FileNotFoundError:
+            return None
+
+    def print_fortune(self, fortune = None):
         """
         Prints a random fortune from the CSV file and then cuts the fortune.
         """
@@ -190,18 +207,24 @@ class PrinterController:
             with Image.open("branch-left.png") as img:
                 self.print_graphic(img)
 
-            fortune = self.get_random_fortune()
+            if not fortune:
+                fortune = self.get_random_fortune()
             self.print_emoji_text(fortune)
             if self.contains_url(fortune):
                 urls = self.extract_urls(fortune)
                 for url in urls:
                     if self.is_image_url(url):
-                        try:
-                            response = requests.get(url)
-                            img = Image.open(BytesIO(response.content))
-                            self.print_graphic(img)
-                        except Exception as e:
-                            print(f"Failed to fetch or print image from URL {url}: {e}")
+                        from_cache = PrinterController.get_cached_image(url)
+                        if from_cache:
+                            img = Image.open(from_cache)
+                        else:
+                            try:
+                                response = requests.get(url)
+                                img = Image.open(BytesIO(response.content))
+                            except Exception as e:
+                                print(f"Failed to fetch or print image from URL {url}: {e}")
+                        self.print_graphic(img)
+
                     self.printer.qr(url)
             with Image.open("branch-right.png") as img:
                 self.print_graphic(img)

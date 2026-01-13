@@ -1,10 +1,15 @@
+import hashlib
 import time
 import random
+from io import BytesIO
+
 import requests
 import subprocess
 import streamlit as st
 import usb.core
 import sentry_sdk
+import os
+from csv import reader
 
 from mindotaur.printer_controller import PrinterController
 
@@ -53,7 +58,23 @@ def get_usb_details(device: usb.core.Device) -> str:
     details.append(f"Port Numbers: {device.port_numbers}") # type: ignore
     details.append(f"Speed: {device.speed}")
     
-    return "\n".join(details)   
+    return "\n".join(details)
+
+def cache_image(row):
+    fortune = row[0]
+    if fortune != "":
+        if PrinterController.contains_url(fortune):
+            urls = PrinterController.extract_urls(fortune)
+            for url in urls:
+                if PrinterController.is_image_url(url):
+                    try:
+                        response = requests.get(url)
+                        img_content = BytesIO(response.content)
+                        md5_hash = hashlib.md5(url.encode('utf8')).hexdigest()
+                        with open(os.path.join("cache", md5_hash), 'wb') as f:
+                            f.write(img_content.read())
+                    except Exception as e:
+                        st.error(f"Failed to fetch image from URL {url}: {e}")
 
 st.title("Zoltaur Control Panel")
 # Live graph of the system temperature
@@ -91,8 +112,6 @@ for vid, pid, name in usbdevs:
 st.button("Reset WLED Controller", on_click=reset_wled) 
 
 # See how many fortunes there are in the CSV file
-import os
-from csv import reader
 fortune_file_path = "Zoltaur Content - Fortunes.csv"
 if os.path.exists(fortune_file_path):
     mtime = os.path.getmtime(fortune_file_path)
@@ -106,6 +125,7 @@ if os.path.exists(fortune_file_path):
             st.session_state.fortune_column_names = csv_reader.__next__()
             csv_reader.__next__()
             for row in csv_reader:
+                cache_image(row)
                 st.session_state.fortunes.append(row)
                 st.session_state.fortune_count += 1
     random_fortune = random.choice(st.session_state.fortunes) if st.session_state.fortunes else ""
@@ -137,12 +157,13 @@ st.button("Sync Fortunes from Google Sheets", on_click=sync_fortunes)
 printer = PrinterController(port="usb://0x04b8:0x0202")
 st.button("Print random fortune", on_click=printer.print_fortune)
 ti = st.text_input("Enter text to print:", value=None, key="print_text_input")
-if st.session_state.print_text_input:
+if st.session_state.get("print_text_input"):
     printer.print_emoji_text(st.session_state.print_text_input)
     st.success("Text sent to printer.")
     printer.cut()
 
-st.image("bw_canvas.bmp", caption="Last printed image preview")
+if os.path.isfile("bw_canvas.bmp"):
+    st.image("bw_canvas.bmp", caption="Last printed image preview")
 
 printer.close()
 
