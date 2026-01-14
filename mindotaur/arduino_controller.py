@@ -20,9 +20,8 @@ class ArduinoController:
         self.baudrate = baudrate
         self.timeout = timeout
         self.ser: Optional[serial.Serial] = None
-        self.connect()
 
-    def connect(self):
+    def connect(self) -> bool:
         """Opens the serial connection."""
         try:
             self.ser = serial.serial_for_url(self.port, self.baudrate, timeout=self.timeout)
@@ -31,8 +30,10 @@ class ArduinoController:
             self.ser.reset_input_buffer()
             self.ser.reset_output_buffer()
             print(f"Connected to Arduino on {self.port}")
+            return True
         except serial.SerialException as e:
             print(f"Failed to connect to Arduino: {e}")
+            return False
 
     def close(self):
         """Closes the serial connection."""

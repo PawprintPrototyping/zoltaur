@@ -12,13 +12,14 @@ sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprot
 
 from arduino_controller import ArduinoController
 from printer_controller import PrinterController
-
+from fortune_retriever import FortuneRetriever, Vibe, Fortune
 
 # Ambiences
 AMBIENCE_ATTRACT = "attract"
 # TODO: add fortune ambience
 AMBIENCE_NEUTRAL_FORTUNE= "neutral_fortune"
 AMBIENCE_BAD_FORTUNE= "bad_fortune"
+AMBIENCE_GOOD_FORTUNE= "good_fortune"
 
 #Segments
 SEG_BOTTOM = 0
@@ -115,6 +116,8 @@ class WLEDController:
                     {"id": SEG_BUTTON, "fx": 0, "col": [GREEN]}                                # Button (Solid Green)
                 ]
             })
+        elif mode == AMBIENCE_GOOD_FORTUNE:
+            self.send_json({})
         elif mode == AMBIENCE_BAD_FORTUNE:
             # Lightning, dark, underlit
             self.send_json({
@@ -128,7 +131,9 @@ class WLEDController:
                     {"id": SEG_BALL,"fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},           # Ball (Breathe)
                     {"id": SEG_BUTTON, "fx": 0, "col": [RED]}                                # Button (Solid Green)
                 ]   
-            })    
+            })
+        else:
+            self.send_json({})
         # Add more modes as needed
 
 class AmbienceController:
@@ -144,8 +149,12 @@ class AmbienceController:
         """Sets the overall ambience based on predefined modes."""
         if mode == AMBIENCE_ATTRACT:
             self.wled.set_ambience(AMBIENCE_ATTRACT)
+        elif mode == AMBIENCE_GOOD_FORTUNE:
+            self.wled.set_ambience(AMBIENCE_BAD_FORTUNE)
         elif mode == AMBIENCE_BAD_FORTUNE:
             self.wled.set_ambience(AMBIENCE_BAD_FORTUNE)
+        else: 
+            self.wled.set_ambience(AMBIENCE_NEUTRAL_FORTUNE)
 
 class AudioController:
     """
@@ -204,40 +213,52 @@ class AudioController:
 
 if __name__ == "__main__":
     # Simulataur Ports
-    # ARDUINO_PORT = 'socket://localhost:20001'
+    ARDUINO_PORT = 'socket://localhost:20001'
     # WLED_PORT = 'socket://localhost:20002'
-    # PRINTER_PORT = 'socket://localhost:20003'
+    PRINTER_PORT = 'socket://localhost:20003'
 
     # Hardware ports
-    ARDUINO_PORT = '/dev/arduino'
+    #ARDUINO_PORT = '/dev/arduino'
     WLED_PORT = '/dev/esp32_wled'
-    PRINTER_PORT = f'usb://0x{VENDOR_ID:x}:0x{PRODUCT_ID:x}' # Linux
+    #PRINTER_PORT = f'usb://0x{VENDOR_ID:x}:0x{PRODUCT_ID:x}' # Linux
     #PRINTER_PORT = 'COM17' # Windows
 
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)
     printer = PrinterController(PRINTER_PORT)
-    sound = SoundController()
     ambience = AmbienceController(arduino, wled, printer)
+    fortune = FortuneRetriever()
     button = gpiozero.Button(4, bounce_time=0.02)
 
     try:
+        counter = 0;
         print("Waiting for Arduino...")
-        while not arduino.is_ready():
+
+        is_arduino_ready = False
+        is_arduino_connected = arduino.connect()
+        while not arduino.is_ready() and counter < 20:
             time.sleep(0.5)
-        print("Arduino is ready.")
+            counter = counter + 1
+        if counter >= 20:
+            print("Arduino could not be initialized.")
+        else:
+            is_arduino_ready = True
+            print("Arduino is ready.")
 
         # Initial State
         arduino.hand_go_home()
         arduino.mouth_go_home()
-        wled.setup_segments()
         ambience.set_ambience(AMBIENCE_ATTRACT)
         audio = AudioController()
-        pattern = 0
         print("Zoltaur is listening...")
 
         # 3) poll until there is a button press
         while True:
+            if not is_arduino_connected:
+                arduino.connect()
+            if not is_arduino_ready:
+                arduino.is_ready()
+
             # 1% chance of playing an atttraction sound
             # 1% * 20 (poll every 0.2s) = once every ~20s on average
             if random.random() < 0.01:
@@ -245,10 +266,7 @@ if __name__ == "__main__":
                 audio.miami_sound_machine('attractions')
 
             if button.is_active:
-                pattern = button_pattern = 1
-
-            if pattern > 0:
-                print(f"Input Detected! Pattern: {pattern}")
+                print(f"Input Detected!")
 
                 # a) play a sound
                 print(">> Playing Sound...")
@@ -260,21 +278,27 @@ if __name__ == "__main__":
                 print(">> Waving Arm...")
                 arduino.hand_wave()
 
-                # c) create ambience for music + lights
+                # c) Get Fortune
+                print(">> Retrieving Fortune...")
+                fortune = fortune.get_random_fortune()
+                # d) create ambience for music + lights
                 print(">> Setting Ambience...")
-                ambience.set_ambience(AMBIENCE_BAD_FORTUNE)
+                if (fortune.vibe == Vibe.GOOD):
+                    ambience.set_ambience(AMBIENCE_GOOD_FORTUNE)
+                elif(fortune.vibe == Vibe.BAD):
+                    ambience.set_ambience(AMBIENCE_BAD_FORTUNE)
+                else:
+                    ambience.set_ambience(AMBIENCE_NEUTRAL_FORTUNE)
 
-                # d) print fortune and play completion audio
+                # e) print fortune and play completion audio
                 print(">> Printing Fortune...")
-                printer.print_fortune()
+                printer.print_fortune(fortune.text)
                 audio.miami_sound_machine('completions')
 
                 # e) move back to idle mode
                 print(">> Returning to Idle...")
                 arduino.hand_go_home()
                 ambience.set_ambience(AMBIENCE_ATTRACT)
-
-                pattern = 0
 
             time.sleep(0.2)
 

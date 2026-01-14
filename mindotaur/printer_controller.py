@@ -122,22 +122,6 @@ class PrinterController(object):
         
         lines.append(' '.join(current_line))
         return lines
-
-    def get_random_fortune(self) -> str:
-        """
-        Retrieves a random fortune from the CSV file.
-        """
-        fortunes = []
-        try:
-            with open("Zoltaur Content - Fortunes.csv", "r") as file:
-                csv_reader = csv.reader(file)
-                csv_reader.__next__()  # Skip header row
-                for row in csv_reader:
-                    fortunes.append(row[0])
-            return random.choice(fortunes) if fortunes else "No fortunes available."
-        except Exception as e:
-            print(f"Error reading fortunes: {e}")
-            return "Error retrieving fortune."  
         
     def print_emoji_text(self, text: str):
             font = ImageFont.truetype('Roboto-VariableFont_wdth,wght.ttf', self.FONT_SIZE)
@@ -188,11 +172,10 @@ class PrinterController(object):
         except FileNotFoundError:
             return None
 
-    def print_fortune(self, fortune = None):
+    def print_fortune(self, fortune: str):
         """
         Prints a random fortune from the CSV file and then cuts the fortune.
         """
-
         try:
             self.printer = Usb(VENDOR_ID, PRODUCT_ID, profile="TM-L90")
             self.printer.open()
@@ -207,8 +190,6 @@ class PrinterController(object):
             with Image.open("branch-left.png") as img:
                 self.print_graphic(img)
 
-            if not fortune:
-                fortune = self.get_random_fortune()
             self.print_emoji_text(fortune)
             if self.contains_url(fortune):
                 urls = self.extract_urls(fortune)
