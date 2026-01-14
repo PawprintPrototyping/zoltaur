@@ -21,6 +21,13 @@ AMBIENCE_NEUTRAL_FORTUNE= "neutral_fortune"
 AMBIENCE_BAD_FORTUNE= "bad_fortune"
 AMBIENCE_GOOD_FORTUNE= "good_fortune"
 
+PRESET_ATTRACT = 1
+PRESET_GOOD_FORTUNE = 2
+PRESET_BAD_FORTUNE = 3
+PRESET_NEUTRAL_FORTUNE = 4
+
+
+
 #Segments
 SEG_BOTTOM = 0
 SEG_LEFT = 1
@@ -70,71 +77,30 @@ class WLEDController:
         # WLED serial API expects JSON followed by newline
         self.ser.write(json_str.encode('ascii') + b'\n')
         self.ser.flush()
+    
+    def set_preset(self, id: int):
+        """
+        Sets a preset in the WLED controller
+        
+        :param id: The preset ID configured in the WLED interface.
+        :type id: int
+        """
+        self.send_json({"ps": id})
 
-    def setup_segments(self):
-        """Configures the WLED segments for the cabinet layout."""
-        # TODO: MAP final segments
-        payload = {
-            "seg": [
-                {"id": SEG_BOTTOM, "start": 0, "stop": 11, "n": "Bottom"},
-                {"id": SEG_LEFT, "start": 11,  "stop": 29, "n": "Left"},
-                {"id": SEG_TOP, "start": 29,  "stop": 40, "n": "Top"},
-                {"id": SEG_RIGHT, "start": 40,  "stop": 58, "n": "Right"},
-                {"id": SEG_BUTTON, "start": 58, "stop": 62, "n": "Button"},
-                {"id": SEG_BALL, "start": 62, "stop": 74, "n": "Ball"},
-                {"id": SEG_SCONCES, "start": 74, "stop": 76, "n": "Sconces"}
-            ]
-        }
-        self.send_json(payload)
 
     def set_ambience(self, mode: str):
         """
         Sets the lighting ambience.
-        Modes: 'idle', 'mystical', 'bad_fortune', 'good_fortune'
         """
-        # Colors [R, G, B, W]
-        WARM_WHITE = [0, 0, 0, 255]
-        RED = [255, 0, 0, 0]
-        DARK_RED = [100, 0, 0, 0]
-        PURPLE = [128, 0, 128, 0]
-        CYAN = [0, 255, 255, 0]
-        GOLD = [255, 215, 0, 0]
-        GREEN = [0, 255, 0, 0]
-        OFF = [0, 0, 0, 0]
-        WHITE = [0, 0, 0, 255]
 
         if mode == AMBIENCE_ATTRACT:
-            self.send_json({
-                "on": True, "bri": 128,
-                "seg": [
-                    {"id": SEG_BOTTOM, "fx": 0, "col": [WARM_WHITE]}, # Bottom
-                    {"id": SEG_LEFT, "fx": 0, "col": [WARM_WHITE]}, # Left
-                    {"id": SEG_TOP, "fx": 0, "col": [WARM_WHITE]}, # Top
-                    {"id": SEG_RIGHT, "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Right
-                    {"id": SEG_SCONCES,  "fx": 42, "sx": 128, "ix": 128, "col": [WARM_WHITE]}, # Sconces (Candle)
-                    {"id": SEG_BALL,"fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},           # Ball (Breathe)
-                    {"id": SEG_BUTTON, "fx": 0, "col": [GREEN]}                                # Button (Solid Green)
-                ]
-            })
+            self.set_preset(PRESET_ATTRACT)
         elif mode == AMBIENCE_GOOD_FORTUNE:
-            self.send_json({})
+            self.set_preset(PRESET_GOOD_FORTUNE)
         elif mode == AMBIENCE_BAD_FORTUNE:
-            # Lightning, dark, underlit
-            self.send_json({
-                "on": True, "bri": 255,
-                "seg": [
-                    {"id": SEG_BOTTOM, "fx": 0, "col": [RED]}, # Bottom
-                    {"id": SEG_LEFT, "fx": 0, "col": [RED]}, # Left
-                    {"id": SEG_TOP, "fx": 0, "col": [RED]}, # Top
-                    {"id": SEG_RIGHT, "fx": 42, "sx": 128, "ix": 128, "col": [RED]}, # Right
-                    {"id": SEG_SCONCES,  "fx": 42, "sx": 128, "ix": 128, "col": [DARK_RED]}, # Sconces (Candle)
-                    {"id": SEG_BALL,"fx": 2, "sx": 100, "ix": 100, "col": [PURPLE]},           # Ball (Breathe)
-                    {"id": SEG_BUTTON, "fx": 0, "col": [RED]}                                # Button (Solid Green)
-                ]   
-            })
+            self.set_preset(PRESET_BAD_FORTUNE)
         else:
-            self.send_json({})
-        # Add more modes as needed
+            self.set_preset(PRESET_NEUTRAL_FORTUNE)
 
 class AmbienceController:
     """
@@ -219,7 +185,7 @@ if __name__ == "__main__":
 
     # Hardware ports
     #ARDUINO_PORT = '/dev/arduino'
-    WLED_PORT = '/dev/esp32_wled'
+    WLED_PORT = '/dev/ttyUSB0'
     #PRINTER_PORT = f'usb://0x{VENDOR_ID:x}:0x{PRODUCT_ID:x}' # Linux
     #PRINTER_PORT = 'COM17' # Windows
 
