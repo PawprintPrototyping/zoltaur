@@ -200,7 +200,12 @@ if __name__ == "__main__":
     printer = PrinterController(PRINTER_PORT)
     ambience = AmbienceController(arduino, wled, printer)
     fortune_manager = FortuneRetriever()
-    button = gpiozero.Button(4, bounce_time=0.02)
+    if not DEBUG:
+        button = gpiozero.Button(4, bounce_time=0.02)
+    else:
+        button = object()
+        button.is_active = False
+
 
     try:
         counter = 0;
