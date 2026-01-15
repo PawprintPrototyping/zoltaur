@@ -11,6 +11,9 @@ import sentry_sdk
 import os
 from csv import reader
 
+import sys
+sys.path.append(os.path.join(os.path.dirname(__file__), "mindotaur"))
+
 from mindotaur.printer_controller import PrinterController
 
 sentry_sdk.init("https://68d0734dc68a488686e602fdcc9f24c6@glitchtip.pawprintprototyping.org/1")

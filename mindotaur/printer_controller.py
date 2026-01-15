@@ -100,7 +100,10 @@ class PrinterController(object):
         self.printer.image(image, impl='bitImageRaster')
 
     def is_online(self):
-        return self.printer.is_online()
+        self.printer.open()
+        status = self.printer.is_online()
+        self.printer.close()
+        return status
 
     def get_wrapped_text(self, text: str, font: ImageFont.FreeTypeFont, max_pixel_width: int) -> list[str]:
         """Wrap text to fit within a specified pixel width when rendered with the given font."""
@@ -186,64 +189,59 @@ class PrinterController(object):
 
     @staticmethod
     def get_cached_image(url: str):
-        md5_hash = hashlib.md5(url).hexdigest()
-        try:
-            with open(os.path.join("cache", md5_hash)) as f:
-                image = f.read()
-            return image
-        except FileNotFoundError:
-            return None
+        md5_hash = hashlib.md5(url.encode('utf8')).hexdigest()
+        cache_path = os.path.join("cache", md5_hash)
+        if os.path.isfile(cache_path):
+            return cache_path
+        return None
 
     def print_fortune(self, fortune=None):
         """
         Prints a random fortune from the CSV file and then cuts the fortune.
         """
-        try:
-            self.printer = Usb(VENDOR_ID, PRODUCT_ID, profile="TM-L90")
-            self.printer.open()
-            # sanity check
-            if self.printer.profile.profile_data['media']['width']['pixels'] != self.MAX_WIDTH:
-                logger.warning("Warning: Printer max width does not match expected width.")
-            logger.info("USB printer initialized successfully.")
-            self.printer.set(align="center", double_height=True, double_width=True, bold=True, underline=True)
-            self.print_line("Your Fortune Is\n")
-            self.printer.set(normal_textsize=True, bold=False, underline=False)
+        self.printer.open()
+        # sanity check
+        if self.printer.profile.profile_data['media']['width']['pixels'] != self.MAX_WIDTH:
+            logger.warning("Warning: Printer max width does not match expected width.")
+        logger.info("USB printer initialized successfully.")
+        self.printer.set(align="center", double_height=True, double_width=True, bold=True, underline=True)
+        self.print_line("Your Fortune Is\n")
+        self.printer.set(normal_textsize=True, bold=False, underline=False)
 
-            with Image.open("branch-left.png") as img:
-                self.print_graphic(img)
+        with Image.open("branch-left.png") as img:
+            self.print_graphic(img)
 
-            if not fortune:
-                fortune = self.fortune_manager.get_random_fortune()
-            logger.info(f"Printing fortune: {fortune}")
-            self.print_emoji_text(fortune.text)
-            if self.contains_url(fortune.text):
-                urls = self.extract_urls(fortune.text)
-                for url in urls:
-                    logger.debug(f"Processing fortune URL: {url}")
-                    if self.is_image_url(url):
-                        logger.debug(f"Cache hit for {url}")
-                        from_cache = PrinterController.get_cached_image(url)
-                        if from_cache:
-                            img = Image.open(from_cache)
-                        else:
-                            try:
-                                response = requests.get(url)
-                                img = Image.open(BytesIO(response.content))
-                            except Exception as e:
-                                logger.error(e)
-                                logger.error(f"Failed to fetch or print image from URL {url}: {e}")
-                        self.print_graphic(img)
+        if not fortune:
+            fortune = self.fortune_manager.get_random_fortune()
+        fortune_txt = str(fortune)
+        logger.info(f"Printing fortune: {fortune}")
+        if self.contains_url(fortune_txt):
+            urls = self.extract_urls(fortune_txt)
+            for url in urls:
+                logger.debug(f"Processing fortune URL: {url}")
+                if self.is_image_url(url):
+                    logger.debug(f"Cache hit for {url}")
+                    from_cache = PrinterController.get_cached_image(url)
+                    if from_cache:
+                        img = Image.open(from_cache)
+                    else:
+                        try:
+                            response = requests.get(url)
+                            img = Image.open(BytesIO(response.content))
+                        except Exception as e:
+                            logger.error(e)
+                            logger.error(f"Failed to fetch or print image from URL {url}: {e}")
+                    self.print_graphic(img)
+        else:
+            self.print_emoji_text(fortune_txt)
 
-                    self.printer.qr(url)
-            with Image.open("branch-right.png") as img:
-                self.print_graphic(img)
+        with Image.open("branch-right.png") as img:
+            self.print_graphic(img)
 
-            self.print_text("\n\n")
+        self.print_text("\n\n")
 
-            self.printer.image("zoltaur-small.png", impl='graphics')
+        self.printer.image("zoltaur-small.png", impl='graphics')
 
-            self.print_text("https://pawprintprototyping.org/\nFurther Confusion 2026\n\n")
-            self.cut()
-            self.printer.close()
-        except Exception as e:
-            print(f"Failed to initialize USB printer: {e}")
+        self.print_text("https://pawprintprototyping.org/\nFurther Confusion 2026\n\n")
+        self.cut()
+        self.printer.close()
