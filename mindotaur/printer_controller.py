@@ -11,6 +11,8 @@ from pilmoji import Pilmoji
 import requests
 from io import BytesIO
 
+from fortune_retriever import Fortune, FortuneRetriever
+
 # USB Printer IDs
 VENDOR_ID = 0x04b8
 PRODUCT_ID = 0x0202
@@ -42,6 +44,7 @@ class PrinterController(object):
         self.baudrate = baudrate
         self.printer = None
         self.connect()
+        self.fortune_manager = FortuneRetriever()
 
     def connect(self):
         try:
@@ -210,11 +213,11 @@ class PrinterController(object):
                 self.print_graphic(img)
 
             if not fortune:
-                fortune = self.get_random_fortune()
+                fortune = self.fortune_manager.get_random_fortune()
             logger.info(f"Printing fortune: {fortune}")
-            self.print_emoji_text(fortune)
-            if self.contains_url(fortune):
-                urls = self.extract_urls(fortune)
+            self.print_emoji_text(fortune.text)
+            if self.contains_url(fortune.text):
+                urls = self.extract_urls(fortune.text)
                 for url in urls:
                     logger.debug(f"Processing fortune URL: {url}")
                     if self.is_image_url(url):

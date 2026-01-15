@@ -14,6 +14,8 @@ class Vibe(Enum):
 class Fortune:
     text: str
     vibe: Vibe
+    def __str__(self):
+        return self.text
 
 class FortuneRetriever:
 
