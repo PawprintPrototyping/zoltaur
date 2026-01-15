@@ -237,6 +237,9 @@ if __name__ == "__main__":
                 print(">> Playing Attraction Sound...")
                 audio.miami_sound_machine('attractions')
 
+                # Keep the printer alive by querying its status
+                print("Printer online:", printer.is_online())
+
             if button.is_active:
                 print(f"Input Detected!")
 

@@ -96,6 +96,9 @@ class PrinterController(object):
 
         self.printer.image(image, impl='bitImageRaster')
 
+    def is_online(self):
+        return self.printer.is_online()
+
     def get_wrapped_text(self, text: str, font: ImageFont.FreeTypeFont, max_pixel_width: int) -> list[str]:
         """Wrap text to fit within a specified pixel width when rendered with the given font."""
         words = text.split(' ')

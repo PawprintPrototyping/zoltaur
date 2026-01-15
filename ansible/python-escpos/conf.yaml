@@ -1,0 +1,6 @@
+printer:
+  type: Usb
+  # 04b8:0202
+  idVendor: 0x04b8
+  idProduct: 0x0202
+  profile: TM-L90
