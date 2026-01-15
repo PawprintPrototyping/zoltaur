@@ -16,7 +16,7 @@ VENDOR_ID = 0x04b8
 PRODUCT_ID = 0x0202
 
 def env_bool(key: str):
-    return os.environ.get(key, False).lower() in ("true", "t", "1", "yes")
+    return os.environ.get(key, "false").lower() in ("true", "t", "1", "yes")
 
 DEBUG = env_bool("DEBUG")
 

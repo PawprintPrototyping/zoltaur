@@ -15,7 +15,7 @@ from printer_controller import PrinterController
 from fortune_retriever import FortuneRetriever, Vibe, Fortune
 
 def env_bool(key: str):
-    return os.environ.get(key, False).lower() in ("true", "t", "1", "yes")
+    return os.environ.get(key, "false").lower() in ("true", "t", "1", "yes")
 
 DEBUG = env_bool("DEBUG")
 
