@@ -199,7 +199,7 @@ if __name__ == "__main__":
     wled = WLEDController(WLED_PORT)
     printer = PrinterController(PRINTER_PORT)
     ambience = AmbienceController(arduino, wled, printer)
-    fortune = FortuneRetriever()
+    fortune_manager = FortuneRetriever()
     button = gpiozero.Button(4, bounce_time=0.02)
 
     try:
@@ -247,15 +247,16 @@ if __name__ == "__main__":
                 print(">> Playing Sound...")
                 # Play an announcement and then prelude
                 audio.miami_sound_machine('announcements')
-                audio.miami_sound_machine('preludes')
 
                 # b) wave arm over crystal ball
                 print(">> Waving Arm...")
                 arduino.hand_wave()
 
+                audio.miami_sound_machine('preludes')
+
                 # c) Get Fortune
                 print(">> Retrieving Fortune...")
-                fortune = fortune.get_random_fortune()
+                fortune = fortune_manager.get_random_fortune()
                 # d) create ambience for music + lights
                 print(">> Setting Ambience...")
                 if (fortune.vibe == Vibe.GOOD):
