@@ -3,6 +3,7 @@ import hashlib
 import os
 import random
 from typing import Any
+import logging
 
 from escpos.printer import Network, Usb, Serial
 from PIL import Image, ImageFont, ImageDraw
@@ -10,9 +11,20 @@ from pilmoji import Pilmoji
 import requests
 from io import BytesIO
 
+from control import DEBUG
+
 # USB Printer IDs
 VENDOR_ID = 0x04b8
 PRODUCT_ID = 0x0202
+
+logger = logging.getLogger(__name__)
+ch = logging.StreamHandler()
+formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+ch.setFormatter(formatter)
+if DEBUG:
+    logger.setLevel(logging.DEBUG)
+    ch.setLevel(logging.DEBUG)
+logger.addHandler(ch)
 
 class PrinterController(object):
     """
@@ -44,9 +56,10 @@ class PrinterController(object):
                 # DTR/RTS are often needed for printers to ensure buffer doesn't overflow
                 self.printer = Serial(devfile=self.port, baudrate=self.baudrate, 
                                       dsrdtr=True, rtscts=True, timeout=1.0, profile="TM-L90")
-            print(f"Connected to Printer on {self.port}")
+            logger.info(f"Connected to Printer on {self.port}")
         except Exception as e:
-            print(f"Failed to connect to Printer: {e}")
+            logger.error(e)
+            logger.error(f"Failed to connect to Printer: {e}")
 
     def close(self):
         if self.printer:
@@ -181,8 +194,8 @@ class PrinterController(object):
             self.printer.open()
             # sanity check
             if self.printer.profile.profile_data['media']['width']['pixels'] != self.MAX_WIDTH:
-                print("Warning: Printer max width does not match expected width.")
-            print("USB printer initialized successfully.")
+                logger.warning("Warning: Printer max width does not match expected width.")
+            logger.info("USB printer initialized successfully.")
             self.printer.set(align="center", double_height=True, double_width=True, bold=True, underline=True)
             self.print_line("Your Fortune Is\n")
             self.printer.set(normal_textsize=True, bold=False, underline=False)
@@ -192,11 +205,14 @@ class PrinterController(object):
 
             if not fortune:
                 fortune = self.get_random_fortune()
+            logger.info(f"Printing fortune: {fortune}")
             self.print_emoji_text(fortune)
             if self.contains_url(fortune):
                 urls = self.extract_urls(fortune)
                 for url in urls:
+                    logger.debug(f"Processing fortune URL: {url}")
                     if self.is_image_url(url):
+                        logger.debug(f"Cache hit for {url}")
                         from_cache = PrinterController.get_cached_image(url)
                         if from_cache:
                             img = Image.open(from_cache)
@@ -205,7 +221,8 @@ class PrinterController(object):
                                 response = requests.get(url)
                                 img = Image.open(BytesIO(response.content))
                             except Exception as e:
-                                print(f"Failed to fetch or print image from URL {url}: {e}")
+                                logger.error(e)
+                                logger.error(f"Failed to fetch or print image from URL {url}: {e}")
                         self.print_graphic(img)
 
                     self.printer.qr(url)

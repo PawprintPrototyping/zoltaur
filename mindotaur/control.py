@@ -14,6 +14,11 @@ from arduino_controller import ArduinoController
 from printer_controller import PrinterController
 from fortune_retriever import FortuneRetriever, Vibe, Fortune
 
+def env_bool(key: str):
+    return os.environ.get(key, False).lower() in ("true", "t", "1", "yes")
+
+DEBUG = env_bool("DEBUG")
+
 # Ambiences
 AMBIENCE_ATTRACT = "attract"
 # TODO: add fortune ambience
@@ -178,16 +183,17 @@ class AudioController:
         subprocess.run(["aplay", "-D", "plughw:CARD=HC6,DEV=0", sound_file])
 
 if __name__ == "__main__":
-    # Simulataur Ports
-    ARDUINO_PORT = 'socket://localhost:20001'
-    # WLED_PORT = 'socket://localhost:20002'
-    PRINTER_PORT = 'socket://localhost:20003'
-
     # Hardware ports
-    #ARDUINO_PORT = '/dev/arduino'
-    WLED_PORT = '/dev/ttyUSB0'
-    #PRINTER_PORT = f'usb://0x{VENDOR_ID:x}:0x{PRODUCT_ID:x}' # Linux
+    ARDUINO_PORT = '/dev/arduino'
+    WLED_PORT = '/dev/esp32_wled'
+    PRINTER_PORT = f'usb://0x{VENDOR_ID:x}:0x{PRODUCT_ID:x}' # Linux
     #PRINTER_PORT = 'COM17' # Windows
+
+    if DEBUG:
+        # Simulataur Ports
+        ARDUINO_PORT = 'socket://localhost:20001'
+        WLED_PORT = 'socket://localhost:20002'
+        PRINTER_PORT = 'socket://localhost:20003'
 
     arduino = ArduinoController(ARDUINO_PORT)
     wled = WLEDController(WLED_PORT)
