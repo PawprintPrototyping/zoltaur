@@ -172,7 +172,7 @@ class PrinterController(object):
         except FileNotFoundError:
             return None
 
-    def print_fortune(self, fortune: str):
+    def print_fortune(self, fortune=None):
         """
         Prints a random fortune from the CSV file and then cuts the fortune.
         """
@@ -190,6 +190,8 @@ class PrinterController(object):
             with Image.open("branch-left.png") as img:
                 self.print_graphic(img)
 
+            if not fortune:
+                fortune = self.get_random_fortune()
             self.print_emoji_text(fortune)
             if self.contains_url(fortune):
                 urls = self.extract_urls(fortune)
