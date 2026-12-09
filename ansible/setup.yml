@@ -8,19 +8,44 @@
   - name: Install packages
     become: true
     ansible.builtin.apt:
-      name: 
-        - sox
+      name:
+        - alsa-utils
         - libusb-1.0-0
+        - liblgpio-dev
+        - swig
         - git
         - screen
         - python3
         - python3-pip
+        - python3-venv
       state: present
 
   - name: Install direnv
     import_tasks: "tasks/direnv.yml"
     vars:
       user: "zoltaur"
+
+  - name: Install Python dependencies in virtualenv
+    ansible.builtin.pip:
+      requirements: "/home/zoltaur/zoltaur/requirements.txt"
+      virtualenv: "/home/zoltaur/zoltaur/.venv"
+      virtualenv_command: "python3 -m venv"
+
+  - name: Ensure python-escpos config directory exists
+    ansible.builtin.file:
+      path: "/home/zoltaur/.config/python-escpos"
+      state: directory
+      owner: "zoltaur"
+      group: "zoltaur"
+      mode: "755"
+
+  - name: Copy python-escpos config
+    ansible.builtin.copy:
+      src: "python-escpos/conf.yaml"
+      dest: "/home/zoltaur/.config/python-escpos/conf.yaml"
+      owner: "zoltaur"
+      group: "zoltaur"
+      mode: "644"
 
   - name: Make USB sound card the default
     become: true

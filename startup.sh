@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-source $HOME/zoltaur/zoltaur/bin/activate
+source $HOME/zoltaur/.venv/bin/activate
 cd $HOME/zoltaur
 streamlit run maxdotaur.py
